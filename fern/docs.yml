@@ -43,10 +43,15 @@ navigation:
   - section: Deployments
     slug: apps
     contents:
-      - page: NVIDIA Dynamo
+      - section: NVIDIA Dynamo
         path: ../docs/apps/dynamo.mdx
         slug: dynamo
         icon: fa-solid fa-diagram-project
+        contents:
+          - page: ModelExpress Weight Transfer
+            path: ../docs/apps/dynamo-modelexpress.mdx
+            slug: modelexpress
+            icon: fa-solid fa-bolt
       - page: General Inference
         path: ../docs/apps/inference.mdx
         slug: inference

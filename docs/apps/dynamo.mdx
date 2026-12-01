@@ -97,6 +97,8 @@ Set **Min Replicas** lower than **Max Replicas** to enable autoscaling. NVIDIA C
 
 Make sure the cluster has enough capacity to run **Max Replicas** workers, each consuming one complete selected hardware instance. The **Configured worker capacity** summary shows the worker and accelerator range for your selection.
 
+On EFA-enabled AWS EKS clusters, workers that start while another worker is serving can copy the model weights from it instead of loading them. See [ModelExpress Weight Transfer](/apps/dynamo/modelexpress) (Beta, API only).
+
 #### Scale to zero
 
 With **Min Replicas** set to `0`, NVIDIA CCluster stops every Worker after the endpoint has been idle for slightly longer than the **Cooldown Period**, and the deployment status changes to **Scaled to zero**. The Frontend keeps running, so the endpoint stays reachable.
@@ -174,7 +176,7 @@ To pin the model, set `model_revision` to a Hugging Face branch, tag, or commit.
 - Pinning requires `centml` 0.7.2 or later, or `platform-api-python-client` 4.37.1 or later.
 - `/dynamo-pinned-model` is a reserved mount path. Storage mounts cannot use it.
 
-On clusters that support GPU Direct RDMA, `"weight_transfer": {}` lets a starting worker copy the model weights GPU to GPU from a running worker of the same pool instead of downloading the checkpoint. It pins the model to a single commit through the ModelExpress loader instead of the local copy described above, and it needs the same EFA-enabled AWS clusters as `require_gpu_direct_rdma`. When you enable it, `--revision` and `--load-format` in extra arguments are rejected, and environment variable names starting with `MX_` or `MODEL_EXPRESS_`, and `VLLM_PLUGINS`, are reserved.
+With [ModelExpress weight transfer](/apps/dynamo/modelexpress) (Beta), workers do not use this local copy: the weights are pinned through ModelExpress, and the Frontend reads the model metadata from the default branch.
 
 The `endpoint_bearer_token` in this request protects the deployed inference endpoint. It is separate from the credential used to authenticate the request to the NVIDIA CCluster API.
 
@@ -275,6 +277,7 @@ The beta integration currently supports:
 
 - Aggregated serving with fixed-size Workers, Worker autoscaling between the configured minimum and maximum replica counts, and scale to zero.
 - Disaggregated serving (Preview) with independent, fixed-size Prefill and Decode pools, created from the console or the API, and NIXL KV transfer that either allows TCP or, on EFA-enabled AWS EKS clusters, requires GPU Direct RDMA (Beta).
+- [ModelExpress weight transfer](/apps/dynamo/modelexpress) (Beta) for aggregated deployments on EFA-enabled AWS EKS clusters, enabled through the API.
 - HTTP OpenAI-compatible and KServe gRPC endpoints.
 - Bearer token or mTLS endpoint protection.
 - Revision-aware status, logs, rollback, editing, and cloning for both topologies.
