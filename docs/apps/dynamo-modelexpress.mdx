@@ -1,0 +1,116 @@
+---
+title: 'ModelExpress Weight Transfer'
+description: 'Start NVIDIA Dynamo workers by copying the model weights from a running worker over RDMA'
+---
+
+<Note>
+ModelExpress weight transfer is in beta. It is available only through the API, for aggregated NVIDIA Dynamo deployments on EFA-enabled AWS EKS clusters. To check whether your cluster supports it, contact your NVIDIA representative.
+</Note>
+
+With weight transfer, a starting worker copies the model weights GPU to GPU from a running worker of the same deployment, over the cluster's RDMA network, instead of loading them from the node's model cache or from Hugging Face. NVIDIA CCluster runs [ModelExpress](https://github.com/ai-dynamo/modelexpress) inside each worker for this, so there is no separate service to deploy or configure.
+
+## How it works
+
+1. NVIDIA CCluster pins the deployment's model to a single Hugging Face commit, and every worker loads that commit.
+2. A worker that is ready to serve offers its weights to the workers that start after it. A worker that is still loading is never offered.
+3. A starting worker copies the weights from a ready worker that serves the same commit with the same parallelism, data type, and quantization, and that runs the same ModelExpress version, which is part of the runtime image.
+4. If no worker matches, the starting worker loads the weights the usual way: from the node's model cache when **Enable Model Caching** is on and the files are there, otherwise from Hugging Face.
+
+Workers copy weights only from workers of their own deployment.
+
+## When it helps
+
+Weight transfer speeds up workers that start while another worker of the deployment is serving:
+
+- workers added when the deployment scales out, and
+- workers that replace a worker that stopped.
+
+These workers load the usual way:
+
+- the first worker of a deployment,
+- the first worker after the deployment scales up from zero, and
+- the first worker after an update that changes what workers must match, such as the model commit, the parallelism, or the ModelExpress version in the runtime image.
+
+Weight transfer shortens only the time to load the weights. Process startup, engine initialization, and warmup take as long as before, so the effect on total startup time depends on the model size and on the cluster's RDMA bandwidth. Measure worker startup on your cluster before you rely on it.
+
+## Before you begin
+
+- An EFA-enabled AWS EKS cluster that exposes EFA devices to pods through Kubernetes dynamic resource allocation (DRA), the same requirement as [Require GPU Direct RDMA](/apps/dynamo#require-gpu-direct-rdma). Requests for clusters on other cloud providers are rejected.
+- An aggregated deployment. See [Current limitations](#current-limitations).
+- A Hugging Face model identifier in `model`. Local paths and object-store URIs are rejected.
+- For gated or private models, a Hugging Face token saved in [Secrets](/resources/vault) and passed as `hf_token_ref`.
+- If you use the Python clients, `centml` 0.7.2 or later, or `platform-api-python-client` 4.37.1 or later.
+
+## Enable weight transfer
+
+Add `"weight_transfer": {}` to the request when you create a deployment with `POST /deployments/dynamo` or update one with `PUT /deployments/dynamo?deployment_id=<deployment-id>`:
+
+```json
+{
+  "name": "dynamo-mx",
+  "cluster_id": 123,
+  "model": "Qwen/Qwen3-32B",
+  "model_revision": "<branch, tag, or commit>",
+  "serving_mode": "aggregated",
+  "worker_pools": {
+    "worker": {
+      "hardware_instance_id": 456,
+      "min_replicas": 1,
+      "max_replicas": 4,
+      "concurrency": 32
+    }
+  },
+  "weight_transfer": {},
+  "endpoint_bearer_token": "<endpoint-bearer-token>",
+  "enable_logging": true
+}
+```
+
+- **Model commit.** NVIDIA CCluster resolves `model_revision` to a commit SHA and stores it. If you omit `model_revision`, it pins the current commit of the model's default branch. An update that omits `model_revision` keeps the stored commit; to move to a newer commit, send the branch or tag again.
+- **Runtime.** Weight transfer needs the platform's EFA runtime. Leave `runtime_version` unset.
+- **Updates.** An update replaces the deployment's settings, so include `"weight_transfer": {}` in every update that should keep weight transfer on. An update without it turns weight transfer off. Turning weight transfer on or off restarts the workers and moves the deployment to the platform's default runtime for the new setting, unless the request sets `runtime_version`.
+- **Console.** The console has no setting for weight transfer. When you edit or clone a deployment that uses it, the console keeps the setting. `GET /deployments/dynamo/{deployment_id}` returns `weight_transfer`.
+
+## Placement and reserved settings
+
+With weight transfer on:
+
+- Each worker requests one EFA device. A worker that cannot get one waits to be scheduled.
+- All workers of the deployment run in the same availability zone, because EFA traffic cannot cross zones.
+- NVIDIA CCluster manages the ModelExpress, libfabric, and NIXL settings. The extra arguments `--revision` and `--load-format` are rejected, and so are environment variables whose names start with `MX_`, `MODEL_EXPRESS_`, `FI_`, or `NIXL_`, as well as `VLLM_PLUGINS`, `LD_LIBRARY_PATH`, and `LD_PRELOAD`. `FI_LOG_LEVEL`, `FI_LOG_PROV`, and `NIXL_LOG_LEVEL` remain available for diagnostics.
+
+## Check where a worker loaded its weights
+
+With **Enable logging** on, open the worker's output on the deployment's **Logs** tab after the worker starts:
+
+- **Copied from a running worker:** the output shows `Trying source worker` and `MxModelLoader.load_model() COMPLETE`, and no `Loading weights from disk`.
+- **Loaded the usual way:** the output shows `Loading weights from disk`. Lines such as `No ready source instances found` or `falling through` before it say why no running worker was used.
+
+The **Usage** tab does not yet report how workers loaded their weights.
+
+## Current limitations
+
+- Weight transfer is in beta and available only through the API.
+- It is supported for aggregated deployments only. The API also accepts `weight_transfer` on disaggregated deployments, but that configuration is not supported yet.
+- It is supported only with the platform's default EFA runtime.
+- The weights are pinned to the stored commit, but the Frontend reads the tokenizer, chat template, and other model metadata files from the model's default branch. If those files change on the default branch, prompts can be rendered and tokenized with files that do not match the weights. Keep them stable on the default branch, or deploy without weight transfer, which pins these files to the same commit as the weights.
+- A speculative-decoding draft model, including an MTP draft, loads from its default branch unless `--speculative-config` sets its `revision`.
+
+## What's next
+
+<CardGroup cols={2}>
+  <Card
+    title="NVIDIA Dynamo"
+    icon="fa-solid fa-diagram-project"
+    href="/apps/dynamo"
+  >
+    Create, scale, and monitor NVIDIA Dynamo deployments.
+  </Card>
+  <Card
+    title="ModelExpress"
+    icon="fa-brands fa-github"
+    href="https://github.com/ai-dynamo/modelexpress"
+  >
+    The open-source component that transfers the weights.
+  </Card>
+</CardGroup>
