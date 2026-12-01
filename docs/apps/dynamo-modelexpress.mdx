@@ -33,6 +33,20 @@ These workers load the usual way:
 
 Weight transfer shortens only the time to load the weights. Process startup, engine initialization, and warmup take as long as before, so the effect on total startup time depends on the model size and on the cluster's RDMA bandwidth. Measure worker startup on your cluster before you rely on it.
 
+## Performance
+
+We measured Qwen2.5-32B (65.5 GB) at tensor parallelism 2 on an AWS p5.48xlarge. A starting worker loaded the weights this way:
+
+- **8.7 s from a running worker, over one EFA per worker.** This is the setup the beta uses. Both of the worker's GPUs share that EFA.
+- **4.5 s from a running worker, over EFAs aligned to each GPU.** Each GPU gets the four EFAs on its own PCIe root, which moves weights 8.7 times faster and beats reading the files from the node's model cache. Allocating EFAs this way is in development.
+- **6.0 s from the node's model cache,** with the files already in memory, for comparison.
+
+A worker on a node without the model would otherwise download it from Hugging Face. In the same test, that download took 8.5 minutes without a token.
+
+<Frame>
+    <img src="./images/dynamo-modelexpress-speedup.svg" alt="Bar charts for Qwen2.5-32B at tensor parallelism 2 on an AWS p5.48xlarge. Time to load the weights onto the GPUs: 4.5 s from a running worker over EFAs aligned to each GPU (in development), 6.0 s from the node's model cache with the files in memory, 8.7 s from a running worker over one EFA per worker (beta). Transfer rate into each GPU: 375 Gbps over aligned EFAs, 43 Gbps over one EFA per worker." />
+</Frame>
+
 ## Before you begin
 
 - An EFA-enabled AWS EKS cluster that exposes EFA devices to pods through Kubernetes dynamic resource allocation (DRA), the same requirement as [Require GPU Direct RDMA](/apps/dynamo#require-gpu-direct-rdma). Requests for clusters on other cloud providers are rejected.
