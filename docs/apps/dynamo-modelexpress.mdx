@@ -98,7 +98,7 @@ With weight transfer on:
 With **Enable logging** on, open the worker's output on the deployment's **Logs** tab after the worker starts:
 
 - **Copied from a running worker:** the output shows `Trying source worker` and `MxModelLoader.load_model() COMPLETE`, and no `Loading weights from disk`.
-- **Loaded the usual way:** the output shows `Loading weights from disk`. Lines such as `No ready source instances found` or `falling through` before it say why no running worker was used.
+- **Loaded the usual way:** the output shows `Loading weights from disk`. Lines such as `falling through` and `No RDMA source succeeded` before it say why no running worker was used.
 
 The **Usage** tab does not yet report how workers loaded their weights.
 
