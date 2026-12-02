@@ -1,0 +1,68 @@
+---
+title: 'Configuring GPU Profiling'
+description: 'Let workloads on a cluster you operate read GPU performance counters for profiling'
+---
+
+Nsight Compute, CUPTI metrics, and the GPU metrics in Nsight Systems read the GPU's performance counters. The NVIDIA driver allows that only for admin processes unless it loads with `NVreg_RestrictProfilingToAdminUsers=0`. CCluster-managed clusters already load the driver this way. If your organization operates its own cluster, its administrator sets the parameter as described here.
+
+## What this changes
+
+The parameter relaxes an NVIDIA driver default for every workload on the node, not only compute instances. NVIDIA restricts the counters by default as a precaution for shared GPUs, where the counters can reveal some of another process's activity. A GPU or isolated MIG instance assigned to one workload only shows that workload's activity, and Nsight Compute can't collect from units shared between MIG compute instances. Time-slicing and MPS put processes from different pods on the same hardware, so review the setting against how your cluster shares GPUs.
+
+The driver reads the parameter when it loads, so enabling it reloads the driver on each GPU node, which interrupts the GPU workloads running there. Make the change in the configuration that owns your GPU stack, such as Terraform, a GitOps repository, or Helm values, so later reconciliation keeps it.
+
+## Driver installed by the GPU Operator
+
+The GPU Operator loads the driver with the parameters in the ConfigMap that `kernelModuleConfig` names. It reloads the driver when that name changes, but not when only the ConfigMap's contents change, so always put changed parameters in a ConfigMap with a new name.
+
+1. Check whether the driver already uses a ConfigMap:
+
+   ```bash showLineNumbers={false}
+   kubectl get clusterpolicies.nvidia.com -o jsonpath='{.items[*].spec.driver.kernelModuleConfig.name}'
+   ```
+
+   If you manage the driver with `NVIDIADriver` resources, check `spec.kernelModuleConfig.name` on each of them instead.
+
+2. Create a ConfigMap with a new name in the GPU Operator's namespace. If the driver already uses one, copy all of its files and add the parameter on its own line in `nvidia.conf`, creating that file if it isn't there. Otherwise the ConfigMap only needs the parameter:
+
+   ```bash showLineNumbers={false}
+   kubectl create configmap kernel-module-params-profiling -n gpu-operator \
+     --from-literal=nvidia.conf=NVreg_RestrictProfilingToAdminUsers=0
+   ```
+
+3. Point the driver at the new ConfigMap, in the GPU Operator's Helm values or in `spec.kernelModuleConfig.name` of each `NVIDIADriver`:
+
+   ```yaml showLineNumbers={false}
+   driver:
+     kernelModuleConfig:
+       name: kernel-module-params-profiling
+   ```
+
+With the default upgrade policy, the GPU Operator then reloads the driver one node at a time, evicting GPU pods from each node first. Keep the previous ConfigMap until you no longer need to roll back.
+
+## Driver included in the node image
+
+Add the parameter to the driver's module options on each GPU node, for example when you build the node image:
+
+```bash showLineNumbers={false}
+echo 'options nvidia NVreg_RestrictProfilingToAdminUsers=0' > /etc/modprobe.d/nvidia-profiling.conf
+```
+
+The option takes effect after the node reboots. If your image loads the driver from the initramfs, rebuild the initramfs after adding the file.
+
+## Verify
+
+Run this on a GPU node or in any pod with a GPU. `RmProfilingAdminOnly: 0` means the parameter is active.
+
+```bash showLineNumbers={false}
+grep RmProfilingAdminOnly /proc/driver/nvidia/params
+```
+
+## Roll back
+
+Undo the change in the same configuration:
+
+- **GPU Operator:** point the driver back at the previous ConfigMap, or remove `kernelModuleConfig` if the driver didn't use one before. The name change reloads the driver the same way.
+- **Node image:** remove the file from `/etc/modprobe.d/`, rebuild the initramfs if you rebuilt it before, and reboot the nodes.
+
+Rolling back also interrupts GPU workloads. Afterwards, the check above shows `RmProfilingAdminOnly: 1`.

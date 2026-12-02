@@ -83,6 +83,10 @@ navigation:
         path: ../docs/resources/hardware-instances.mdx
         slug: hardware-instances
         icon: fa-solid fa-server
+      - page: Configuring GPU Profiling
+        path: ../docs/resources/gpu-profiling.mdx
+        slug: gpu-profiling
+        icon: fa-solid fa-gauge-high
       - page: Managing Deployments
         path: ../docs/resources/managing-deployments.mdx
         slug: managing-deployments
