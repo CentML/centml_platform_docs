@@ -52,7 +52,7 @@ For deployments created after the rollout, pausing retains the Argo CD Applicati
 
 When the endpoint is retained, an authenticated HTTP request to the paused endpoint returns `503` with the error code `deployment_paused`, and a gRPC call fails with status `UNAVAILABLE` (14).
 
-If the deployment retains a KEDA `ScaledObject`, check its `autoscaling.keda.sh/paused-replicas` annotation to detect a pause. CCluster sets the annotation to `"0"` on pause and removes it on resume.
+If you have Kubernetes read access and the deployment retains a KEDA `ScaledObject`, check its `autoscaling.keda.sh/paused-replicas` annotation to detect a pause. CCluster sets the annotation to `"0"` on pause and removes it on resume.
 
 For GPU accounting, check whether the deployment’s GPU-backed pods have terminated. Pods can still hold GPUs after the deployment shows **Paused**, and a Rollout can remain visible after the last pod terminates.
 
