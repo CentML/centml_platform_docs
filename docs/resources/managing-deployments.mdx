@@ -42,9 +42,17 @@ For Compute instances, the Terminal does **not** replace SSH. Use [SSH](/apps/co
 
 On the deployment detail page you can **Pause** an Active deployment or **Resume** a paused one. Pausing stops serving (or stops the Compute instance) without deleting the deployment. On Compute, pausing deletes files on the default disk unless you mounted a writable volume at `/home` or `/root`; files in a mounted volume survive pause. Restarts and updates keep your home files.
 
-- **General Inference** and **Compute**: pause and resume the whole deployment. Pausing a General Inference deployment scales its replicas to zero and keeps the deployment and its endpoint; an authenticated HTTP request to the paused endpoint returns `503` with the error code `deployment_paused`, and a gRPC call fails with status `UNAVAILABLE` (14).
-- **Dynamo**: pause and resume the whole deployment. Pausing scales every component to zero and keeps the endpoint, which answers `503` (HTTP) or `UNAVAILABLE` (gRPC) while paused. You cannot pause only an in-progress Dynamo rollout. See [NVIDIA Dynamo](/apps/dynamo).
+- **General Inference** and **Compute**: pause and resume the whole deployment.
+- **Dynamo**: pause and resume the whole deployment, including every component. You cannot pause only an in-progress Dynamo rollout. See [NVIDIA Dynamo](/apps/dynamo).
 - **Jobs**: pause and resume the whole job from the details page. Pausing deletes the job's pods and resuming restarts the job from the beginning, so completed work can run again. Checkpoint in your application and write to persistent storage to keep progress. See [Batch Jobs](/apps/jobs) and [Managing Storage](/resources/storage).
+
+CCluster v4.38.0 changed how General Inference and Dynamo deployments pause. The change reached production on **November 18, 2026 at 10 p.m. EST (November 19 at 03:00 UTC)**.
+
+Deployments created after the rollout keep their endpoint and managed cluster resources while serving replicas scale to zero. Deployments created before the rollout continue to remove those resources on pause until an edit moves them to the new configuration.
+
+When the endpoint is retained, an authenticated HTTP request to the paused endpoint returns `503` with the error code `deployment_paused`, and a gRPC call fails with status `UNAVAILABLE` (14).
+
+For GPU accounting, check whether the deployment’s GPU-backed pods have terminated. Pods can still hold GPUs after the deployment shows **Paused**, and a Rollout can remain visible after the last pod terminates.
 
 You can also pause and resume from the CLI (`ccluster pause <id>` / `ccluster resume <id>`). See [Client Setup](/clients/setup).
 
