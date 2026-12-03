@@ -1,150 +1,205 @@
 ---
 title: 'Managing Hardware Instances'
-description: 'View cluster capacity and hardware in the console, and create, list, and delete hardware instances with the Python SDK'
+description: 'Find cluster capacity, deploy on a full GPU or MIG slice, and manage hardware configurations in the console or Python SDK.'
 ---
 
-A **hardware instance** describes a class of hardware — GPU type, GPU count, CPU, and memory — that is available for deployments within a [cluster](/apps/compute). The [Python SDK](/clients/sdk) lets you list the hardware instances you have access to, and (with the right permissions) create and delete them.
+A **hardware instance** is a named configuration that specifies the accelerator type and count, CPU, and system memory a deployment can request in a cluster. You can inspect the hardware available to your organization and select a configuration for a deployment. Creating or deleting a configuration requires the `PERM_ADMIN_MANAGE_HARDWARE` permission.
 
-<Note>
-Creating and deleting hardware instances requires admin privileges (`PERM_ADMIN_MANAGE_HARDWARE`) on your NVIDIA CCluster organization. Listing hardware instances does not require admin privileges.
-</Note>
+## Hardware
 
-## View clusters and capacity in the console
+### Full GPUs and MIG slices
 
-Select **Clusters** from the sidebar to see every cluster available to your organization. Each cluster is a collapsible row that shows:
+A full-GPU configuration allocates one or more whole GPUs. The capacity and deployment screenshots below show a single full H200. NVIDIA Multi-Instance GPU (MIG) partitions a supported GPU into isolated instances, each with a defined share of compute and GPU memory. The registration screenshot shows an H100 `1g.10gb` preset. For that profile, **1×** requests one 10 GiB slice. [NVIDIA MIG profiles](https://docs.nvidia.com/datacenter/tesla/mig-user-guide/latest/supported-mig-profiles.html)
 
-- **GPU capacity** — one chip per GPU type, such as `H200: 3/8 in use`.
-- **Hardware configurations** — a table of the hardware instances you can deploy on the cluster, with **Name**, **GPU** (count and type), **GPU memory**, **CPU (cores)**, and **Memory**.
+**CCluster supports fractional GPU allocations through MIG. Dynamic GPU fractions are currently unsupported.** Choose a profile that your cluster offers. You cannot enter an arbitrary percentage of GPU compute or memory in a deployment request.
 
-<Frame>
-    <img src="./images/clusters.png" alt="Clusters page showing GPU capacity chips and the hardware configurations table for a cluster" />
-</Frame>
+The **cluster operator** configures MIG on compatible nodes and makes the profile available to Kubernetes. A **CCluster administrator** registers a hardware configuration that requests that resource. A **deployment user** selects the registered configuration. If your cluster already has a suitable configuration, go directly to **Select hardware for a deployment**.
 
-The **Accelerator Capacity** table on the console home page shows the same capacity data, with a usage bar per GPU type. The bar is green below 70%, amber from 70% to 89%, and red at 90% or more.
+To deploy on a slice, check that the cluster advertises the profile and has a matching hardware configuration. To register a new configuration through the console, the shared catalog must also offer that profile as a preset.
 
-<Note>
-**In use** counts the GPUs that running workloads have requested, not how busy those GPUs are. A cluster whose capacity cannot be read shows "Capacity data is not currently available".
-</Note>
+The registration example below uses the H100 `1g.10gb` preset. With the NVIDIA device plugin’s `mixed` strategy, the corresponding Kubernetes resource is `nvidia.com/mig-1g.10gb`. Other strategies can expose resources under different names. Confirm the resource key and node labels with your cluster operator. [GPU Operator MIG strategies](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-operator-mig.html)
 
-When you create a deployment, the **Hardware** step shows one card per GPU type for the cluster you select, with its GPU memory, system memory, CPU count, and the GPU counts (1x, 2x, 4x, 8x) that are available. Cards for GPU types that the selected cluster does not offer are greyed out. If a cluster is closed to new deployments, creating one fails with "Cluster does not allow new deployments".
+## View cluster capacity and hardware instances
 
-### Add or remove hardware configurations
+**Capacity** tells you how many units of a resource the cluster reports and how many running workloads have requested. **Hardware configurations** are the catalog entries you can select for deployments. If capacity shows a MIG profile but the catalog has no matching configuration, ask a CCluster administrator to register one.
 
-Administrators can manage a cluster's hardware catalog from the same page. Click **Add hardware configuration** in a cluster and fill in:
+<Tabs>
+<Tab title="Console">
 
-- **GPU type** — chosen from the shared hardware catalog. It sets the GPU memory shown for the configuration.
-- **Hardware name** — for example `x4-large-b200`.
-- **GPU count** — `1`, `2`, `4`, or `8`.
-- **CPU (millicores)** — `1000` millicores is one CPU core.
-- **Memory (MiB)** — `1024` MiB is one GiB.
-- **Node affinity labels** — at least one key and value that the scheduler must match when it places the hardware. Selecting a GPU type pre-fills `nvidia.com/gpu.product`.
+1. Open **Clusters** in the sidebar and expand your cluster.
+2. Under **GPU capacity**, find the GPU type or MIG profile. For a MIG profile, the **in use** count measures requested slices. It does not measure GPU utilization. If the console says **Capacity data is not currently available**, the available capacity is unknown.
+3. Under **Hardware configurations**, check the **Name**, **GPU** count and type, **GPU memory**, **CPU (cores)**, and system **Memory**. The screenshot shows **x1-large-h200**, a configuration with **1× H200** and **137 GiB** of GPU memory. For a slice, look for a row identifying the exact MIG profile and a count of one.
+
+The home page also shows **Accelerator Capacity**. Its usage bar is green below 70% requested, amber from 70% to below 90%, and red at 90% or above.
 
 <Frame>
-    <img src="./images/add-hardware-configuration.png" alt="Add hardware configuration modal with B200 selected, a four-GPU hardware profile, CPU and memory allocations, and node affinity labels" />
+    <img src="./images/staging-cluster-hardware.png" alt="H200 capacity and the registered one-, two-, four-, and eight-GPU configurations." />
 </Frame>
 
-To remove a configuration, click the trash button in its row and confirm **Delete**. This removes the configuration from the cluster catalog so new deployments cannot use it. Existing deployments are not deleted.
+</Tab>
+<Tab title="Python SDK">
 
-Adding and deleting hardware requires the `PERM_ADMIN_MANAGE_HARDWARE` permission. The **Add hardware configuration** button is visible to everyone in the console, but the request is rejected for users without that permission.
-
-## Manage hardware with the Python SDK
-
-The rest of this page shows how to list, create, and delete hardware instances with the [Python SDK](/clients/sdk).
-
-## Prerequisites
-
-Install the SDK and authenticate before running any of the examples below. For unattended use in CI or automation, authenticate with a [service account](/resources/service-accounts) by setting `CENTML_SERVICE_ACCOUNT_ID` and `CENTML_SERVICE_ACCOUNT_SECRET`. Interactive development can use `centml login` instead — see [Client Setup](/clients/setup).
-
-## List hardware instances
-
-`get_hardware_instances` returns the hardware instances you have access to. Pass an optional `cluster_id` to restrict the results to a single cluster.
+Install and authenticate the SDK before running the examples. Use `centml login` for interactive use. In automation, authenticate with a service account using `CENTML_SERVICE_ACCOUNT_ID` and `CENTML_SERVICE_ACCOUNT_SECRET`. [Client setup](/clients/setup) · [Service accounts](/resources/service-accounts)
 
 ```python
 from centml.sdk.api import get_centml_client
 
 with get_centml_client() as client:
-    clusters = {c.id: c for c in client.get_clusters().results}
-    instances = client.get_hardware_instances()
+    for cluster in client.get_clusters().results:
+        print(cluster.id, cluster.display_name)
 
-for hw in instances:
-    cluster = clusters.get(hw.cluster_id)
-    cluster_name = cluster.display_name if cluster else f"cluster {hw.cluster_id}"
-    print(f"{hw.name} ({cluster_name}): {hw.num_gpu}x {hw.gpu_type}, "
-          f"{hw.cpu} CPU, {hw.memory} memory")
+    cluster_id = int(input("Cluster ID: "))
+    for cluster in client.get_capacity(cluster_id=cluster_id):
+        for gpu in cluster.gpu_types:
+            print(f"{gpu.gpu_type}: {gpu.used_gpus}/{gpu.total_gpus} in use")
+
+    for hw in client.get_hardware_instances(cluster_id=cluster_id):
+        print(f"ID {hw.id}: {hw.name}, {hw.num_gpu} × {hw.gpu_type}, "
+              f"accelerator_memory={hw.accelerator_memory}")
 ```
 
-Each returned hardware instance exposes fields such as `id`, `name`, `cluster_id`, `gpu_type`, `num_gpu`, `cpu`, and `memory`.
+For a single full H200, find the H200 row with `num_gpu=1`. For MIG, look for a one-unit row explicitly registered for the profile advertised on that cluster. A row such as `x1-large-h200` with GPU type `H200` represents a full GPU. Copy the ID from the row you intend to deploy. To list configurations across all accessible clusters, omit `cluster_id` from `get_hardware_instances()`.
+
+</Tab>
+</Tabs>
+
+## Select hardware for a deployment
+
+Choose a configuration in the cluster where you intend to run. Select the full-GPU or MIG configuration you identified in the cluster’s hardware list. Deployment creation requires a cluster that accepts new deployments.
+
+<Tabs>
+<Tab title="Console">
+
+1. Start creating a deployment and open its **Hardware** step.
+2. Select the cluster and choose the card for the GPU type you need. Cards for GPU types the cluster does not offer are greyed out.
+3. For one full H200, select **H200** and **1×**. For one slice on a cluster with registered MIG hardware, choose the card labeled with that profile and **1×**. If only a full-GPU card is available, there is no slice to select in this workflow. The selected H200 card in the screenshot shows **137 GiB VRAM**, **15 CPU cores**, and **182 GiB** of system memory.
+
+<Frame>
+    <img src="./images/select-h200.png" alt="Compute Instance Hardware step showing the H200 card selected, 137 GiB VRAM, and the one-GPU count." />
+</Frame>
+
+</Tab>
+<Tab title="Python SDK">
+
+Set `cluster_id` and `hardware_instance_id` on the deployment request. The instance ID identifies the complete registered configuration, including its accelerator count. To create a compute instance with one full H200, enter the ID of the **1× H200** configuration from the listing. To use MIG on a cluster that offers it, enter the ID of its registered one-slice configuration. Both use the same SDK request.
+
+```python
+from pathlib import Path
+from centml.sdk import CreateComputeDeploymentRequest
+from centml.sdk.api import get_centml_client
+
+request = CreateComputeDeploymentRequest(
+    name="gpu-compute",
+    cluster_id=int(input("Cluster ID: ")),
+    hardware_instance_id=int(input("Selected hardware instance ID: ")),
+    image_url=input("Compute image URL: "),
+    ssh_public_key=Path(input("SSH public key file (.pub): ")).expanduser().read_text().strip(),
+)
+with get_centml_client() as client:
+    deployment = client.create_compute(request)
+    print(f"Created deployment {deployment.id}")
+```
+
+See [Compute Instance](/apps/compute) for the rest of the compute workflow.
+
+</Tab>
+</Tabs>
 
 ## Create a hardware instance
 
-Use `create_hardware_instance` with a `CreateHardwareInstanceRequest` to register a new hardware instance under a cluster.
+**Administrator permission required.** Register a configuration when the resource exists in the cluster and deployment users need a catalog entry for it. Registration defines what a deployment requests. GPU partitioning takes place on the cluster nodes.
+
+| Example configuration | Accelerator count | Kubernetes resource key | GPU memory to use |
+| --- | --- | --- | --- |
+| One full H100 | 1 | `nvidia.com/gpu` on nodes advertising whole GPUs under that key | The catalog value for the full H100 preset |
+| One H100 MIG slice | 1 | `nvidia.com/mig-1g.10gb` | `10240` for the `NVIDIA-H100-80GB-HBM3 MIG-1g.10gb` preset (10 GiB) |
+
+<Tabs>
+<Tab title="Console">
+
+1. In **Clusters**, expand the target cluster and select **Add hardware configuration**.
+2. Choose the **GPU type** from the shared catalog. For a full H100, select **H100-80GB-HBM3**. For the slice example, select **H100-80GB-HBM3 MIG-1g.10gb**. A preset can appear here even when its resource is absent from the cluster’s capacity. Check the displayed **Accelerator memory** and verify that **Accelerator resource key** matches the key the node advertises.
+3. Enter a **Hardware name**, such as `h100-1x` or `h100-mig-1g-10gb`, and choose **GPU count**. The form offers **1×**, **2×**, **4×**, and **8×**. Choose **1×** for the one-slice configuration.
+4. Enter **CPU (millicores)** and system **Memory (MiB)**. The example uses `4000` millicores (4 cores) and `16384` MiB (16 GiB of system RAM). The preset supplies the slice’s 10 GiB of accelerator memory separately.
+5. Under **Node affinity labels**, verify the prefilled `nvidia.com/gpu.product` value against the target nodes. Supply at least one matching key and value, then select **Add hardware configuration**.
+
+The button may be visible to users who lack hardware-management permission. The API checks the permission when the form is submitted.
+
+<Frame>
+    <img src="./images/register-h100-mig.png" alt="Add hardware configuration form showing the H100 MIG-1g.10gb preset, 10 GiB of accelerator memory, its resource key, and a count of one." />
+</Frame>
+
+The form displays **10 GiB** and `nvidia.com/mig-1g.10gb` for this preset. Check for that resource in the target cluster before registering it.
+
+</Tab>
+<Tab title="Python SDK">
+
+Use `CreateHardwareInstanceRequest` to register a configuration. The request below uses the same values as the H100 MIG registration form. Run it on a cluster whose nodes advertise the profile and match the affinity label. The catalog supplies `accelerator_memory=10240`, which the console displays as **10 GiB**.
 
 ```python
 from centml.sdk import CreateHardwareInstanceRequest
 from centml.sdk.api import get_centml_client
 
 request = CreateHardwareInstanceRequest(
-    cluster_id=1,
-    name="h100-8x",
-    gpu_type="H100",
-    num_gpu=8,
-    cpu=64000,
-    memory=128000,
-    accelerator_resource_key="nvidia.com/gpu",
-    node_affinity_labels={"gpu": "h100"},
-    accelerator_memory=80000,
+    cluster_id=int(input("Cluster ID: ")),
+    name="h100-mig-1g-10gb",
+    gpu_type="NVIDIA-H100-80GB-HBM3 MIG-1g.10gb",
+    num_gpu=1,
+    cpu=4000,
+    memory=16384,
+    accelerator_resource_key="nvidia.com/mig-1g.10gb",
+    node_affinity_labels={"nvidia.com/gpu.product": "NVIDIA-H100-80GB-HBM3"},
+    accelerator_memory=10240,
 )
-
 with get_centml_client() as client:
     instance = client.create_hardware_instance(request)
-
-print(f"Created hardware instance '{instance.name}' with ID {instance.id}")
+    print(f"Created {instance.name} with ID {instance.id}")
 ```
 
-The `CreateHardwareInstanceRequest` accepts the following fields:
+For **one full H100**, use the full-GPU preset’s name (`NVIDIA-H100-80GB-HBM3`) and accelerator-memory value, set `name="h100-1x"`, and keep `num_gpu=1`. Use `accelerator_resource_key="nvidia.com/gpu"` on nodes advertising whole GPUs under that key. Verify the affinity label for those nodes.
 
-| Field | Description |
-|-------|-------------|
-| `cluster_id` | ID of the cluster the hardware instance belongs to. |
-| `name` | Human-readable name for the hardware instance. |
-| `gpu_type` | GPU model, e.g. `"H100"`. |
-| `num_gpu` | Number of GPUs per instance. |
-| `cpu` | CPU allocation (in millicores). |
-| `memory` | Memory allocation (in MB). |
-| `accelerator_resource_key` | Kubernetes resource key for the accelerator, e.g. `"nvidia.com/gpu"`. |
-| `node_affinity_labels` | Node affinity labels used to schedule onto the correct nodes, e.g. `{"gpu": "h100"}`. |
-| `accelerator_memory` | GPU memory per accelerator (in MB). |
+| Request field | Value to supply |
+| --- | --- |
+| `cluster_id`, `name` | Target cluster ID and a descriptive hardware name. |
+| `gpu_type`, `num_gpu` | GPU type or MIG preset and the number of accelerator units per hardware instance. |
+| `cpu`, `memory` | CPU allocation in millicores and the system RAM allocation. The example uses four cores and the console equivalent of 16 GiB of system RAM. |
+| `accelerator_resource_key` | Exact Kubernetes resource advertised for the requested accelerator. |
+| `node_affinity_labels` | Label keys and values that the target nodes must match. |
+| `accelerator_memory` | GPU memory value for the selected preset. For MIG, use the slice’s catalog value. |
+
+</Tab>
+</Tabs>
 
 ## Delete a hardware instance
 
-Use `delete_hardware_instance` with the hardware instance's ID to remove it.
+**Administrator permission required.** Deleting a hardware configuration removes it from the cluster catalog. Existing deployments are retained. New deployments can no longer select the deleted configuration.
+
+<Tabs>
+<Tab title="Console">
+
+Open **Clusters**, expand the cluster, and locate the configuration by name. Select the trash icon in its row. The confirmation below names `x1-large-h200`. Check that the displayed name matches the configuration you intend to remove, then select **Delete**.
+
+<Frame>
+    <img src="./images/delete-hardware-confirmation.png" alt="Delete hardware configuration confirmation naming x1-large-h200, with Cancel and Delete buttons." />
+</Frame>
+
+</Tab>
+<Tab title="Python SDK">
+
+Use the instance ID returned by `get_hardware_instances()`. Verify the cluster and configuration name before calling `delete_hardware_instance()`.
 
 ```python
 from centml.sdk.api import get_centml_client
 
 with get_centml_client() as client:
-    client.delete_hardware_instance(123)
+    client.delete_hardware_instance(int(input("Hardware instance ID to delete: ")))
 ```
 
-<Tip>
-A full runnable example is available at [`examples/sdk/manage_hardware_instances.py`](https://github.com/CentML/centml-python-client/blob/main/examples/sdk/manage_hardware_instances.py).
-</Tip>
+</Tab>
+</Tabs>
 
 ## What's next
 
-<CardGroup cols={2}>
-  <Card
-    title="Python SDK Reference"
-    icon="fa-brands fa-python"
-    href="/clients/sdk"
-  >
-    Programmatically manage your deployments with the NVIDIA CCluster SDK.
-  </Card>
-  <Card
-    title="Compute Deployments"
-    icon="fa-solid fa-microchip"
-    href="/apps/compute"
-  >
-    Deploy workloads onto the clusters your hardware instances belong to.
-  </Card>
-</CardGroup>
+- [Compute Instance](/apps/compute) — deploy a workload on the hardware you selected.
+- [Python SDK Reference](/clients/sdk) — manage deployments programmatically.
+- [Hardware management example](https://github.com/CentML/centml-python-client/blob/main/examples/sdk/manage_hardware_instances.py) — see the list, create, and delete calls together.
