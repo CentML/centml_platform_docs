@@ -87,6 +87,24 @@ While the instance is **Active**, the deployment **Terminal** tab opens a shell 
 
 Compute deployments are revision-aware: spec edits create a new revision, and the **Detail** tab lists revisions so you can inspect them and roll back. See [Managing Deployments](/resources/managing-deployments#revisions-rollback-and-rollout).
 
+## Profile GPU workloads
+
+Your image needs the profiler you want to run, such as Nsight Compute (`ncu`) or Nsight Systems (`nsys`). For example:
+
+```bash showLineNumbers={false}
+ncu -o report python train.py
+```
+
+Nsight Compute, CUPTI metrics, and the GPU metrics in Nsight Systems need access to the GPU's performance counters. CCluster-managed clusters allow it. To check a cluster, run this on the instance. `RmProfilingAdminOnly: 0` means profiling is allowed.
+
+```bash showLineNumbers={false}
+grep RmProfilingAdminOnly /proc/driver/nvidia/params
+```
+
+If it shows `1`, profilers report [`ERR_NVGPUCTRPERM`](https://developer.nvidia.com/ERR_NVGPUCTRPERM). Ask your cluster administrator to enable profiling as described in [Configuring GPU Profiling](/resources/gpu-profiling). Nsight Systems CUDA tracing works either way.
+
+If Nsight Compute reports that a driver resource is unavailable, another tool, such as DCGM or a second profiler, is holding the GPU's performance monitor. That is not a permission problem. Ask your cluster administrator to coordinate access, for example by pausing DCGM profiling while you profile.
+
 
 ## What's next
 
