@@ -52,9 +52,9 @@ For deployments created after the rollout, pausing retains the Argo CD Applicati
 
 When the endpoint is retained, an authenticated HTTP request to the paused endpoint returns `503` with the error code `deployment_paused`, and a gRPC call fails with status `UNAVAILABLE` (14).
 
-If the deployment retains a KEDA `ScaledObject`, check its `autoscaling.keda.sh/paused-replicas` annotation to detect a pause. CCluster sets the annotation to `"0"` on pause and removes it on resume.
+To confirm a pause, open **Deployments** in the CCluster console and check the deployment’s status. It shows **Paused** even while pods are still terminating.
 
-For GPU accounting, check whether the deployment’s GPU-backed pods have terminated. Pods can still hold GPUs after the deployment shows **Paused**, and a Rollout can remain visible after the last pod terminates.
+If you automate GPU accounting with Kubernetes read access, check whether the deployment’s GPU-backed pods have terminated. A Rollout can remain visible after the last pod terminates. If you can read a retained KEDA `ScaledObject` in the deployment’s namespace, its `autoscaling.keda.sh/paused-replicas` annotation is `"0"` on pause and is removed on resume. Disaggregated Dynamo deployments have no `ScaledObject`.
 
 You can also pause and resume from the CLI (`ccluster pause <id>` / `ccluster resume <id>`). See [Client Setup](/clients/setup).
 
