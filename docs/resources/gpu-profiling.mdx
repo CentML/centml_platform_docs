@@ -11,6 +11,18 @@ The parameter relaxes an NVIDIA driver default for every workload on the node, n
 
 The driver reads the parameter when it loads, so enabling it reloads the driver on each GPU node, which interrupts the GPU workloads running there. Make the change in the configuration that owns your GPU stack, such as Terraform, a GitOps repository, or Helm values, so later reconciliation keeps it.
 
+## Plan the rollout
+
+Treat this change and its rollback like any GPU driver reload. Schedule a maintenance window and checkpoint or stop affected work. Rolling one node at a time limits the capacity unavailable at once, but workloads on that node are still interrupted. Review the GPU Operator's configured upgrade policy, including concurrency, pod deletion, and node draining. Deleting pods can lose their in-memory state and `emptyDir` data.
+
+Every process using the driver on a node must release it before its kernel modules can unload. An idle CUDA context or open GPU device handle can be enough to block unloading. Include agents, sidecars, monitoring tools, profilers, and GPU-backed caches in the inventory. Processes that access GPUs without Kubernetes GPU resource requests may be missed by the Operator's GPU workload eviction, so an absence of GPU-requesting pods does not establish that the node is ready.
+
+Before applying the change:
+
+- Identify all GPU clients and coordinate their shutdown with their owners, including clients outside the Operator's lifecycle management.
+- Ensure those clients can stay stopped until the driver and container runtime are ready, then restart and verify them through their normal maintenance process.
+- Validate recovery on one node before proceeding with the rest of the fleet. Account for spare capacity and application recovery requirements.
+
 ## Driver installed by the GPU Operator
 
 The GPU Operator loads the driver with the parameters in the ConfigMap that `kernelModuleConfig` names. It reloads the driver when that name changes, but not when only the ConfigMap's contents change, so always put changed parameters in a ConfigMap with a new name.
@@ -40,6 +52,8 @@ The GPU Operator loads the driver with the parameters in the ConfigMap that `ker
 
 With the default upgrade policy, the GPU Operator then reloads the driver one node at a time, evicting GPU pods from each node first. Keep the previous ConfigMap until you no longer need to roll back.
 
+If a reload stalls and the driver-manager logs report that NVIDIA modules are still in use or cannot unload with `resource temporarily unavailable`, inspect the node's remaining GPU clients and device handles. Coordinate shutdown of the owning workload or service so it releases the driver; the Operator can then retry. A driver pod can remain in initialization backoff and the node can remain cordoned until recovery completes. See NVIDIA's [GPU driver upgrade guide](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-driver-upgrades.html) for upgrade states and troubleshooting.
+
 ## Driver included in the node image
 
 Add the parameter to the driver's module options on each GPU node, for example when you build the node image:
@@ -57,6 +71,8 @@ Run this on a GPU node or in any pod with a GPU. `RmProfilingAdminOnly: 0` means
 ```bash showLineNumbers={false}
 grep RmProfilingAdminOnly /proc/driver/nvidia/params
 ```
+
+Check every GPU node after the rollout. For Operator-managed drivers, confirm the upgrade is complete. Check that nodes are schedulable with their expected GPU capacity and that affected workloads, agents, and monitoring have recovered. Run a profiler from a regular GPU workload without `SYS_ADMIN` and confirm it collects hardware counters. A successful Nsight Systems CUDA trace alone does not verify performance-counter access.
 
 ## Roll back
 
