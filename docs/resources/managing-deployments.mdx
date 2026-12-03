@@ -48,9 +48,11 @@ On the deployment detail page you can **Pause** an Active deployment or **Resume
 
 CCluster v4.38.0 changed how General Inference and Dynamo deployments pause. The change reached production on **November 18, 2026 at 10 p.m. EST (November 19 at 03:00 UTC)**.
 
-Deployments created after the rollout keep their endpoint and managed cluster resources while serving replicas scale to zero. Deployments created before the rollout continue to remove those resources on pause until an edit moves them to the new configuration.
+For deployments created after the rollout, pausing retains the Argo CD Application and its managed resources, including the endpoint, while serving replicas scale to zero. For deployments created before the rollout, pausing deletes the Argo CD Application and its managed resources until an edit moves the deployment to the new configuration. In both cases, the deployment record remains in CCluster.
 
 When the endpoint is retained, an authenticated HTTP request to the paused endpoint returns `503` with the error code `deployment_paused`, and a gRPC call fails with status `UNAVAILABLE` (14).
+
+If the deployment retains a KEDA `ScaledObject`, check its `autoscaling.keda.sh/paused-replicas` annotation to detect a pause. CCluster sets the annotation to `"0"` on pause and removes it on resume.
 
 For GPU accounting, check whether the deployment’s GPU-backed pods have terminated. Pods can still hold GPUs after the deployment shows **Paused**, and a Rollout can remain visible after the last pod terminates.
 
