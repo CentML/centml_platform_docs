@@ -17,10 +17,10 @@ logo:
   right-text: CCluster
 
 navbar-links:
-  - type: primary
+  - type: minimal
     text: Get Started
     href: /ccluster/home/quickstart
-  - type: secondary
+  - type: minimal
     text: Blog
     href: /ccluster/blog
   - type: github
