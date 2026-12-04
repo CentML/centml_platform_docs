@@ -20,6 +20,9 @@ navbar-links:
   - type: primary
     text: Get Started
     href: /ccluster/home/quickstart
+  - type: secondary
+    text: Blog
+    href: /ccluster/blog
   - type: github
     value: https://github.com/NVIDIA/ccluster
 
