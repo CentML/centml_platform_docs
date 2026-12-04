@@ -131,3 +131,12 @@ navigation:
         path: ../docs/resources/model-integration-lifecycle.mdx
         slug: model-integration-lifecycle
         icon: fa-solid fa-arrows-spin
+
+  - section: Blog
+    slug: blog
+    path: ../docs/blog/index.mdx
+    contents:
+      - page: Why CCluster exists
+        path: ../docs/blog/why-ccluster-exists.mdx
+        slug: why-ccluster-exists
+        icon: fa-solid fa-newspaper

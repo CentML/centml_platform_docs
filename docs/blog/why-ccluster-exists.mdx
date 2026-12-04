@@ -1,0 +1,72 @@
+---
+title: "Why CCluster exists: making AI infrastructure easier to operate"
+description: "CCluster packages the tools for deploying and operating AI workloads into an opinionated platform."
+---
+
+By Akbar Nurlybayev
+
+You’re building an agentic application backed by an open-weight AI model. You’ve secured cloud GPU capacity and are ready to put the application in users’ hands.
+
+Running your application at scale means keeping inference available as traffic changes, protecting your endpoints and sensitive data, and meeting latency and throughput targets within your GPU budget. You also need to test model updates, monitor service health, and recover when a replica fails or a rollout goes wrong.
+
+That’s why we built CCluster.
+
+## How do you choose your AI infrastructure stack?
+
+> Open source is fundamental to making accelerated computing broadly accessible and usable across industries. NVIDIA champions and invests in [open models](https://www.nvidia.com/en-us/glossary/open-models/) and platforms to spark innovation, grow ecosystems, and empower enterprises to integrate and deploy AI with control and scale.
+>
+> — [NVIDIA Open Source](https://opensource.nvidia.com/en-us/)
+
+NVIDIA and the broader AI community have built and continue to expand an ecosystem of open models such as [NVIDIA Nemotron](https://www.nvidia.com/en-us/ai-data-science/foundation-models/nemotron/), inference engines and [infrastructure tools](https://docs.nvidia.com/dsx#dsx-os). You have more choices about which model to use, how to serve it, and where to run it.
+
+Picking tools that work together takes time and expertise, especially when the options keep changing. You also have a product to build and a business to run.
+
+CCluster packages the tools for deploying and operating AI workloads into an opinionated platform. Start with a serving recipe, choose your hardware and scaling settings, and deploy.
+
+## What your AI application needs in production
+
+Once you’ve validated that the AI model works for your application, those production requirements shape the decisions you make before and after launch.
+
+**Reliability.** How do you route requests to healthy replicas, handle a spike in traffic, and recover when a worker fails?
+
+**Security.** How do you authenticate requests to your endpoint and control access to model files and credentials?
+
+**Day-to-day operations.** How do you monitor service health, test and promote a new model version, and roll back a bad release?
+
+**Performance and cost.** Which serving engine and GPU configurations meet your latency and throughput targets? Can you right-size GPU resources, add replicas when demand rises, and scale to zero when traffic drops so other workloads can use the capacity?
+
+CCluster brings the tools for deployment, scaling, and day-to-day operations into one platform.
+
+## What is CCluster?
+
+CCluster is a Kubernetes-native platform for managing AI workload lifecycles and GPU infrastructure. You describe what should run, and CCluster deploys the components and manages their lifecycle.
+
+The CCluster architecture uses a control plane to coordinate workload clusters, an operator on each workload cluster (aka infrastructure plane) to check dependencies and report status, and a catalog of components you can deploy. See the [architecture overview](/home/open-source) for details.
+
+Your serving engine runs the model. CCluster handles the deployment around it. For example, session affinity can route related requests to the same replica to help reuse the KV cache. The open-source CCluster catalog includes [KAI Scheduler](https://github.com/kai-scheduler/KAI-Scheduler/blob/main/docs/quickstart/README.md) for GPU-aware pod placement, which can help improve cluster utilization. [NVIDIA Snapshot](https://github.com/ai-dynamo/snapshot/blob/main/docs/README.md) restores initialized GPU workers from a checkpoint, so each new replica can skip repeating model initialization. These are some of the examples of the CCluster capabilities, we will showcase different capabilities of CCluster in future posts.
+
+## Deploy a model endpoint on CCluster
+
+From the CCluster console, open General Inference.
+
+1. Choose a serving recipe for the supported inference engine or provide a [custom container image](/resources/custom-image).
+
+2. Configure your container’s port and protocol.
+
+3. Set a launch command and readiness check as needed.
+
+4. Add credentials for any private images or gated models.
+
+5. Select a cluster and GPU shape.
+
+6. Set the replica limits and scaling options.
+
+7. Click Deploy.
+
+Once the deployment is ready, your application can call the endpoint. CCluster provides TLS ingress and requires endpoint authentication. Open the deployment details to check service status, metrics, and logs. As your application’s requirements change, you can edit the deployment, manage revisions and roll back changes. See the [General Inference guide](/apps/inference) for details.
+
+## How to get started
+
+You can deploy [open-source CCluster](https://github.com/NVIDIA/CCluster) on your own infrastructure today. The repository documents the capabilities available in the current release and includes examples to get started.
+
+If you’d like to try an NVIDIA-hosted CCluster with one workload, contact your NVIDIA representative or designated support contact to discuss a pilot.
