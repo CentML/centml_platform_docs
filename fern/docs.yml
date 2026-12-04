@@ -139,7 +139,7 @@ navigation:
     slug: blog
     path: ../docs/blog/index.mdx
     contents:
-      - page: Why CCluster exists
+      - page: "CCluster: Making AI Infrastructure Easier to Operate"
         path: ../docs/blog/why-ccluster-exists.mdx
         slug: why-ccluster-exists
         icon: fa-solid fa-newspaper
