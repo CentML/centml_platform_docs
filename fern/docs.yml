@@ -17,9 +17,12 @@ logo:
   right-text: CCluster
 
 navbar-links:
-  - type: primary
+  - type: minimal
     text: Get Started
     href: /ccluster/home/quickstart
+  - type: minimal
+    text: Blog
+    href: /ccluster/blog
   - type: github
     value: https://github.com/NVIDIA/ccluster
 
@@ -131,3 +134,12 @@ navigation:
         path: ../docs/resources/model-integration-lifecycle.mdx
         slug: model-integration-lifecycle
         icon: fa-solid fa-arrows-spin
+
+  - section: Blog
+    slug: blog
+    path: ../docs/blog/index.mdx
+    contents:
+      - page: "CCluster: Making AI Infrastructure Easier to Operate"
+        path: ../docs/blog/why-ccluster-exists.mdx
+        slug: why-ccluster-exists
+        icon: fa-solid fa-newspaper
