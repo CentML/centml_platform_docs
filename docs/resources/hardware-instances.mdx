@@ -3,17 +3,19 @@ title: 'Managing Hardware Instances'
 description: 'Find cluster capacity, deploy on a full GPU or MIG slice, and manage hardware configurations in the console or Python SDK.'
 ---
 
-A **hardware instance** is a named configuration that specifies the accelerator type and count, CPU, and system memory a deployment can request in a cluster. You can inspect the hardware available to your organization and select a configuration for a deployment. Creating or deleting a configuration requires the `PERM_ADMIN_MANAGE_HARDWARE` permission.
+A **hardware instance** is a named configuration that specifies the accelerator type and count, CPU, and system memory a deployment can request in a cluster. You can inspect the hardware available to your organization and select a configuration for a deployment.
 
-## Hardware
+<Note>
+Creating and deleting hardware instances requires admin privileges (`PERM_ADMIN_MANAGE_HARDWARE`) on your NVIDIA CCluster organization. Viewing capacity and listing hardware instances do not require admin privileges.
+</Note>
 
-### Full GPUs and MIG slices
+## Full GPUs and MIG slices
 
 A full-GPU configuration allocates one or more whole GPUs. The capacity and deployment screenshots below show a single full H200. NVIDIA Multi-Instance GPU (MIG) partitions a supported GPU into isolated instances, each with a defined share of compute and GPU memory. The registration screenshot shows an H100 `1g.10gb` preset. For that profile, **1×** requests one 10 GiB slice. [NVIDIA MIG profiles](https://docs.nvidia.com/datacenter/tesla/mig-user-guide/latest/supported-mig-profiles.html)
 
 **CCluster supports fractional GPU allocations through MIG. Dynamic GPU fractions are currently unsupported.** Choose a profile that your cluster offers. You cannot enter an arbitrary percentage of GPU compute or memory in a deployment request.
 
-The **cluster operator** configures MIG on compatible nodes and makes the profile available to Kubernetes. A **CCluster administrator** registers a hardware configuration that requests that resource. A **deployment user** selects the registered configuration. If your cluster already has a suitable configuration, go directly to **Select hardware for a deployment**.
+The **cluster operator** configures MIG on compatible nodes and makes the profile available to Kubernetes. A **CCluster administrator** registers a hardware configuration that requests that resource. A **deployment user** selects the registered configuration. If your cluster already has a suitable configuration, go directly to [Select hardware for a deployment](#select-hardware-for-a-deployment).
 
 To deploy on a slice, check that the cluster advertises the profile and has a matching hardware configuration. To register a new configuration through the console, the shared catalog must also offer that profile as a preset.
 
@@ -21,16 +23,16 @@ The registration example below uses the H100 `1g.10gb` preset. With the NVIDIA d
 
 ## View cluster capacity and hardware instances
 
-**Capacity** tells you how many units of a resource the cluster reports and how many running workloads have requested. **Hardware configurations** are the catalog entries you can select for deployments. If capacity shows a MIG profile but the catalog has no matching configuration, ask a CCluster administrator to register one.
+**Capacity** tells you how many units of a resource the cluster reports and how many running workloads have requested. **Hardware configurations** are the catalog entries you can select for deployments. If capacity shows a MIG profile but the catalog has no matching configuration, ask a CCluster administrator to register one, as described in [Create a hardware instance](#create-a-hardware-instance).
 
 <Tabs>
 <Tab title="Console">
 
-1. Open **Clusters** in the sidebar and expand your cluster.
-2. Under **GPU capacity**, find the GPU type or MIG profile. For a MIG profile, the **in use** count measures requested slices. It does not measure GPU utilization. If the console says **Capacity data is not currently available**, the available capacity is unknown.
+1. Select **Clusters** in the sidebar to see every cluster available to your organization. Each cluster is a collapsible row. Expand the one you want.
+2. Under **GPU capacity**, find the chip for your GPU type or MIG profile, such as `H200: 3/8 in use`. **In use** counts the GPUs, or MIG slices, that running workloads have requested. It does not measure how busy they are. If the console says **Capacity data is not currently available**, the available capacity is unknown.
 3. Under **Hardware configurations**, check the **Name**, **GPU** count and type, **GPU memory**, **CPU (cores)**, and system **Memory**. The screenshot shows **x1-large-h200**, a configuration with **1× H200** and **137 GiB** of GPU memory. For a slice, look for a row identifying the exact MIG profile and a count of one.
 
-The home page also shows **Accelerator Capacity**. Its usage bar is green below 70% requested, amber from 70% to below 90%, and red at 90% or above.
+The console home page also shows the same capacity data in an **Accelerator Capacity** table, with a usage bar per GPU type. The bar is green below 70% requested, amber from 70% to below 90%, and red at 90% or above.
 
 <Frame>
     <img src="./images/clusters.png" alt="H200 capacity and the registered one-, two-, four-, and eight-GPU configurations." />
@@ -58,20 +60,20 @@ with get_centml_client() as client:
               f"accelerator_memory={hw.accelerator_memory}")
 ```
 
-For a single full H200, find the H200 row with `num_gpu=1`. For MIG, look for a one-unit row explicitly registered for the profile advertised on that cluster. A row such as `x1-large-h200` with GPU type `H200` represents a full GPU. Copy the ID from the row you intend to deploy. To list configurations across all accessible clusters, omit `cluster_id` from `get_hardware_instances()`.
+Each returned hardware instance exposes fields such as `id`, `name`, `cluster_id`, `gpu_type`, `num_gpu`, `cpu`, `memory`, and `accelerator_memory`. For a single full H200, find the H200 row with `num_gpu=1`. For MIG, look for a one-unit row explicitly registered for the profile advertised on that cluster. A row such as `x1-large-h200` with GPU type `H200` represents a full GPU. Copy the ID from the row you intend to deploy. To list configurations across all accessible clusters, omit `cluster_id` from `get_hardware_instances()`.
 
 </Tab>
 </Tabs>
 
 ## Select hardware for a deployment
 
-Choose a configuration in the cluster where you intend to run. Select the full-GPU or MIG configuration you identified in the cluster’s hardware list. Deployment creation requires a cluster that accepts new deployments.
+Choose a configuration in the cluster where you intend to run. Select the full-GPU or MIG configuration you identified in the cluster’s hardware list. If a cluster is closed to new deployments, creating one fails with "Cluster does not allow new deployments".
 
 <Tabs>
 <Tab title="Console">
 
 1. Start creating a deployment and open its **Hardware** step.
-2. Select the cluster and choose the card for the GPU type you need. Cards for GPU types the cluster does not offer are greyed out.
+2. Select the cluster. The step shows one card per GPU type, with its GPU memory, system memory, CPU count, and the GPU counts (1×, 2×, 4×, 8×) available. Cards for GPU types the cluster does not offer are greyed out. Choose the card for the GPU type you need.
 3. For one full H200, select **H200** and **1×**. For one slice on a cluster with registered MIG hardware, choose the card labeled with that profile and **1×**. If only a full-GPU card is available, there is no slice to select in this workflow. The selected H200 card in the screenshot shows **137 GiB VRAM**, **15 CPU cores**, and **182 GiB** of system memory.
 
 <Frame>
@@ -107,7 +109,7 @@ See [Compute Instance](/apps/compute) for the rest of the compute workflow.
 
 ## Create a hardware instance
 
-**Administrator permission required.** Register a configuration when the resource exists in the cluster and deployment users need a catalog entry for it. Registration defines what a deployment requests. GPU partitioning takes place on the cluster nodes.
+**Administrator permission required** (`PERM_ADMIN_MANAGE_HARDWARE`). Register a configuration when the resource exists in the cluster and deployment users need a catalog entry for it. Registration defines what a deployment requests. GPU partitioning takes place on the cluster nodes.
 
 | Example configuration | Accelerator count | Kubernetes resource key | GPU memory to use |
 | --- | --- | --- | --- |
@@ -120,8 +122,8 @@ See [Compute Instance](/apps/compute) for the rest of the compute workflow.
 1. In **Clusters**, expand the target cluster and select **Add hardware configuration**.
 2. Choose the **GPU type** from the shared catalog. For a full H100, select **H100-80GB-HBM3**. For the slice example, select **H100-80GB-HBM3 MIG-1g.10gb**. A preset can appear here even when its resource is absent from the cluster’s capacity. Check the displayed **Accelerator memory**, and verify that the **Accelerator resource key**, which the form derives from the GPU type and does not let you edit, matches the key the node advertises. If it does not, register the configuration with the Python SDK instead.
 3. Enter a **Hardware name**, such as `h100-1x` or `h100-mig-1g-10gb`, and choose **GPU count**. The form offers **1×**, **2×**, **4×**, and **8×**. Choose **1×** for the one-slice configuration.
-4. Enter **CPU (millicores)** and system **Memory (MiB)**. The example uses `4000` millicores (4 cores) and `16384` MiB (16 GiB of system RAM). The preset supplies the slice’s 10 GiB of accelerator memory separately.
-5. Under **Node affinity labels**, verify the prefilled `nvidia.com/gpu.product` value against the target nodes. Supply at least one matching key and value, then select **Add hardware configuration**.
+4. Enter **CPU (millicores)** and system **Memory (MiB)**. `1000` millicores is one CPU core, and `1024` MiB is one GiB. The example uses `4000` millicores (4 cores) and `16384` MiB (16 GiB of system RAM). The preset supplies the slice’s 10 GiB of accelerator memory separately.
+5. Under **Node affinity labels**, supply at least one key and value that the scheduler must match when it places the hardware. Selecting a GPU type prefills `nvidia.com/gpu.product`. Verify that value against the target nodes, then select **Add hardware configuration**.
 
 The button may be visible to users who lack hardware-management permission. The API checks the permission when the form is submitted.
 
@@ -158,21 +160,24 @@ with get_centml_client() as client:
 
 For **one full H100**, use the full-GPU preset’s name (`NVIDIA-H100-80GB-HBM3`) and accelerator-memory value, set `name="h100-1x"`, and keep `num_gpu=1`. Use `accelerator_resource_key="nvidia.com/gpu"` on nodes advertising whole GPUs under that key. Verify the affinity label for those nodes.
 
-| Request field | Value to supply |
+| Field | Description |
 | --- | --- |
-| `cluster_id`, `name` | Target cluster ID and a descriptive hardware name. |
-| `gpu_type`, `num_gpu` | GPU type or MIG preset and the number of accelerator units per hardware instance. |
-| `cpu`, `memory` | CPU allocation in millicores and the system RAM allocation. The example uses four cores and the console equivalent of 16 GiB of system RAM. |
-| `accelerator_resource_key` | Exact Kubernetes resource advertised for the requested accelerator. |
-| `node_affinity_labels` | Label keys and values that the target nodes must match. |
-| `accelerator_memory` | GPU memory value for the selected preset. For MIG, use the slice’s catalog value. |
+| `cluster_id` | ID of the cluster the hardware instance belongs to. |
+| `name` | Descriptive name for the hardware instance. |
+| `gpu_type` | GPU model or MIG preset, such as `"NVIDIA-H100-80GB-HBM3 MIG-1g.10gb"`. |
+| `num_gpu` | Number of accelerator units per hardware instance. |
+| `cpu` | CPU allocation in millicores. `1000` is one core. |
+| `memory` | System memory allocation in MiB. `1024` is one GiB. |
+| `accelerator_resource_key` | Exact Kubernetes resource advertised for the requested accelerator, such as `"nvidia.com/gpu"`. |
+| `node_affinity_labels` | Label keys and values that the scheduler must match when it places the hardware onto the target nodes. |
+| `accelerator_memory` | GPU memory per accelerator unit in MiB. For MIG, use the slice's catalog value. |
 
 </Tab>
 </Tabs>
 
 ## Delete a hardware instance
 
-**Administrator permission required.** Deleting a hardware configuration removes it from the cluster catalog. Existing deployments are retained. New deployments can no longer select the deleted configuration.
+**Administrator permission required** (`PERM_ADMIN_MANAGE_HARDWARE`). Deleting a hardware configuration removes it from the cluster catalog. Existing deployments are retained. New deployments can no longer select the deleted configuration.
 
 <Tabs>
 <Tab title="Console">
