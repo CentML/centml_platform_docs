@@ -29,7 +29,7 @@ The registration example below uses the H100 `1g.10gb` preset. With the NVIDIA d
 <Tab title="Console">
 
 1. Select **Clusters** in the sidebar to see every cluster available to your organization. Each cluster is a collapsible row. Expand the one you want.
-2. Under **GPU capacity**, find the chip for your GPU type or MIG profile, such as `H200: 3/8 in use`. **In use** counts the GPUs, or MIG slices, that running workloads have requested. It does not measure how busy they are. If the console says **Capacity data is not currently available**, the available capacity is unknown.
+2. Under **GPU capacity**, find the chip for your GPU type or MIG profile, such as `H200: 8/16 in use`. **In use** counts the GPUs, or MIG slices, that running workloads have requested. It does not measure how busy they are. If the console says **Capacity data is not currently available**, the available capacity is unknown.
 3. Under **Hardware configurations**, check the **Name**, **GPU** count and type, **GPU memory**, **CPU (cores)**, and system **Memory**. The screenshot shows **x1-large-h200**, a configuration with **1× H200** and **137 GiB** of GPU memory. For a slice, look for a row identifying the exact MIG profile and a count of one.
 
 The console home page also shows the same capacity data in an **Accelerator Capacity** table, with a usage bar per GPU type. The bar is green below 70% requested, amber from 70% to below 90%, and red at 90% or above.
