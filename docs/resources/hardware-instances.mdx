@@ -17,7 +17,7 @@ The **cluster operator** configures MIG on compatible nodes and makes the profil
 
 To deploy on a slice, check that the cluster advertises the profile and has a matching hardware configuration. To register a new configuration through the console, the shared catalog must also offer that profile as a preset.
 
-The registration example below uses the H100 `1g.10gb` preset. With the NVIDIA device plugin’s `mixed` strategy, the corresponding Kubernetes resource is `nvidia.com/mig-1g.10gb`. Other strategies can expose resources under different names. Confirm the resource key and node labels with your cluster operator. [GPU Operator MIG strategies](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-operator-mig.html)
+The registration example below uses the H100 `1g.10gb` preset. With the NVIDIA device plugin’s `mixed` strategy, the corresponding Kubernetes resource is `nvidia.com/mig-1g.10gb`. Other strategies can expose resources under different names. Confirm the resource key and node labels with your cluster operator. The console derives the resource key from the selected GPU type and does not let you edit it. If your cluster advertises slices under a different resource name, register the configuration with the Python SDK and set `accelerator_resource_key` explicitly. [GPU Operator MIG strategies](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-operator-mig.html)
 
 ## View cluster capacity and hardware instances
 
@@ -118,7 +118,7 @@ See [Compute Instance](/apps/compute) for the rest of the compute workflow.
 <Tab title="Console">
 
 1. In **Clusters**, expand the target cluster and select **Add hardware configuration**.
-2. Choose the **GPU type** from the shared catalog. For a full H100, select **H100-80GB-HBM3**. For the slice example, select **H100-80GB-HBM3 MIG-1g.10gb**. A preset can appear here even when its resource is absent from the cluster’s capacity. Check the displayed **Accelerator memory** and verify that **Accelerator resource key** matches the key the node advertises.
+2. Choose the **GPU type** from the shared catalog. For a full H100, select **H100-80GB-HBM3**. For the slice example, select **H100-80GB-HBM3 MIG-1g.10gb**. A preset can appear here even when its resource is absent from the cluster’s capacity. Check the displayed **Accelerator memory**, and verify that the **Accelerator resource key**, which the form derives from the GPU type and does not let you edit, matches the key the node advertises. If it does not, register the configuration with the Python SDK instead.
 3. Enter a **Hardware name**, such as `h100-1x` or `h100-mig-1g-10gb`, and choose **GPU count**. The form offers **1×**, **2×**, **4×**, and **8×**. Choose **1×** for the one-slice configuration.
 4. Enter **CPU (millicores)** and system **Memory (MiB)**. The example uses `4000` millicores (4 cores) and `16384` MiB (16 GiB of system RAM). The preset supplies the slice’s 10 GiB of accelerator memory separately.
 5. Under **Node affinity labels**, verify the prefilled `nvidia.com/gpu.product` value against the target nodes. Supply at least one matching key and value, then select **Add hardware configuration**.
