@@ -38,6 +38,7 @@ python3 tools/check-docs-paths --allow '../docs/' docs fern
 ## Editing Rules
 
 - The `fern/docs.yml` navigation is the source of truth for page order and visibility; a file on disk is not published unless listed. Use `navigation`, not `products`: a single product renders an empty product dropdown in the header.
+- When a screenshot is updated or replaced, reuse the existing image filename and overwrite the file in place instead of adding a new file and deleting the old one. This keeps diffs readable and history intact. Add a new filename only for a new image, and delete an image only when nothing references it.
 - Name pages, slugs, and images in lowercase with hyphens (`custom-image.mdx`), not underscores. When renaming or removing a published page, add a rule to `fern/redirects.yml`.
 - Never use absolute paths, `..` segments, or symlinks in page or YAML file references; `tools/check-docs-paths` rejects them because the Fern CLI runs with `FERN_TOKEN`. The only exception is the `../docs/` prefix of page paths in `fern/docs.yml`.
 - Keep `fern/docs.yml` and `fern/redirects.yml` as plain `key: value` YAML (no anchors, flow collections, or block scalars) so the path checker can read them.
