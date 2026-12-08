@@ -1,0 +1,187 @@
+---
+title: 'ModelExpress Weight Transfer'
+description: 'Start NVIDIA Dynamo workers by copying the model weights from a running worker over RDMA'
+---
+
+<Note>
+ModelExpress weight transfer is in beta. It is available only through the API, for NVIDIA Dynamo deployments on supported AWS and OCI clusters. Before you turn it on, check with your NVIDIA representative that your cluster is supported. See [Supported clusters](#supported-clusters).
+</Note>
+
+With weight transfer, a starting worker copies the model weights GPU to GPU from a running worker of the same deployment, over the cluster's RDMA network, instead of loading them from the node's model cache or from Hugging Face. NVIDIA CCluster runs [ModelExpress](https://github.com/ai-dynamo/modelexpress) inside each worker for this, so there is no separate service to deploy or configure.
+
+## How it works
+
+1. NVIDIA CCluster pins the deployment's model to a single Hugging Face commit, and every worker loads that commit.
+2. A worker that is ready to serve offers its weights to the workers of its pool that start after it. A worker that is still loading is never offered.
+3. A starting worker copies the weights from a ready worker that serves the same commit with the same parallelism, data type, and quantization, and that runs the same ModelExpress version, which is part of the runtime image. It copies whenever such a worker exists, even when the node's model cache already has the files.
+4. If no worker matches, the starting worker loads the weights the usual way: from the node's model cache when **Enable Model Caching** is on and the files are there, otherwise from Hugging Face.
+
+Workers copy weights only from workers of their own deployment and pool. In a disaggregated deployment, Prefill workers copy from Prefill workers, and Decode workers from Decode workers.
+
+## Supported clusters
+
+In the beta, weight transfer is supported on these clusters, when they expose their RDMA devices to pods through Kubernetes dynamic resource allocation (DRA). This is the same requirement as [Require GPU Direct RDMA](/apps/dynamo#require-gpu-direct-rdma).
+
+| Cloud provider | RDMA devices | Workers stay within |
+| --- | --- | --- |
+| AWS EKS | EFA | One availability zone |
+| OCI | RoCE rails of a cluster network | One OCI cluster network |
+
+Ask your NVIDIA representative whether your cluster is set up for it.
+
+<Warning>
+On a cluster that is not set up for weight transfer, the API accepts the request, but the workers cannot be scheduled and the deployment does not become ready. To recover, update the deployment without `weight_transfer`.
+</Warning>
+
+On Nebius clusters, the API also accepts the request, but weight transfer is not part of the beta there. Requests for clusters on other cloud providers are rejected.
+
+### How workers get their RDMA devices
+
+A supported cluster gives each worker its RDMA devices in one of two ways. The way your deployment gets decides how fast its workers copy the weights; see [Performance](#performance).
+
+| Setup | What each worker gets | Where it applies |
+| --- | --- | --- |
+| Devices per GPU | Each of its GPUs together with the RDMA devices on that GPU's PCIe root: four EFAs per GPU on AWS p5.48xlarge nodes, and two RoCE rails per GPU on OCI BM.GPU.H200-LM.8 nodes | Full-GPU hardware configurations on those node types, on clusters that also allocate GPUs through DRA |
+| One device per worker | One EFA or one RoCE rail, which all of its GPUs share | Every other hardware configuration on a supported cluster |
+
+You don't choose the setup in the request:
+
+- NVIDIA CCluster picks it for each [revision](/resources/managing-deployments#revisions-rollback-and-rollout): when you create the deployment, and at every update that creates a new revision. Pausing, resuming, rolling back, and scaling that does not create a revision keep the setup of the revision that runs.
+- In a disaggregated deployment, the Prefill and Decode pools get the same setup: devices per GPU only when both pools qualify for it.
+- If your cluster starts to offer devices per GPU later, an existing deployment switches at its next update that creates a new revision.
+- A request that sets `chart_revision` to anything other than the platform default gets one device per worker.
+
+## When it helps
+
+Weight transfer speeds up workers that start while another worker of their pool is serving:
+
+- workers added when an aggregated deployment scales out, and
+- workers that replace a worker that stopped.
+
+It pays off most when these workers start on nodes that do not have the model yet. On AWS with one EFA per worker, copying from a running worker was slower than loading model files that the node already held in memory; see [Performance](#performance).
+
+These workers load the usual way:
+
+- the first worker of each pool,
+- the first worker after the deployment scales up from zero,
+- every worker of a disaggregated deployment after a Prefill or Decode pool is resized, because the resize creates a new revision that replaces every worker, and
+- the first worker after an update that changes what workers must match, such as the model commit, the parallelism, or the ModelExpress version in the runtime image.
+
+Weight transfer shortens only the time to load the weights. Process startup, engine initialization, and warmup take as long as before, so the effect on total startup time depends on the model size and on how the cluster gives workers their RDMA devices. Measure worker startup on your cluster before you rely on it.
+
+## Performance
+
+### AWS
+
+We measured Qwen2.5-32B (65.5 GB) at tensor parallelism 2 in an aggregated deployment on an AWS p5.48xlarge. A starting worker loaded the weights this way, as the median of three starts:
+
+- **4.5 s from a running worker, with EFAs per GPU.** Each GPU received its half of the weights over the four EFAs on its own PCIe root, at 8.7 times the transfer rate of a single EFA.
+- **6.0 s from the node's model cache,** with the files already in memory.
+- **8.7 s from a running worker, with one EFA per worker.** Both of the worker's GPUs shared that EFA.
+
+A worker on a node without the model would otherwise download it from Hugging Face. In the same test, that download took 8.5 minutes without a token.
+
+With EFAs per GPU, copying from a running worker was the fastest way to load the weights. With one EFA per worker, it saved minutes over a download, but it was slower than loading from a node that already held the files in memory.
+
+<Frame>
+    <img src="./images/dynamo-modelexpress-speedup.svg" alt="Bar charts for Qwen2.5-32B at tensor parallelism 2 on an AWS p5.48xlarge. Time to load the weights onto the GPUs: 4.5 s from a running worker with EFAs per GPU, 6.0 s from the node's model cache with the files in memory, 8.7 s from a running worker with one EFA per worker. Transfer rate into each GPU: 375 Gbps with EFAs per GPU, 43 Gbps with one EFA per worker." />
+</Frame>
+
+In a disaggregated deployment of Qwen3-8B (16.4 GB) at tensor parallelism 1, a replacement Prefill worker and a replacement Decode worker each copied the weights from a running worker of its pool in 0.34 s, at 381 Gbps with EFAs per GPU, and loaded them in 6.2 to 6.3 s. The first workers of the pools had spent 8.4 minutes downloading the model from Hugging Face.
+
+### OCI
+
+We measured Qwen3-8B (16.4 GB) at tensor parallelism 1 on an OCI BM.GPU.H200-LM.8 node, one start each:
+
+- **5.8 s from a running worker, with RoCE rails per GPU,** for a worker added when an aggregated deployment scaled out, and 5.9 s for a replacement Decode worker of a disaggregated deployment. Each copy took 0.36 s, at about 365 Gbps over the GPU's two rails.
+- **6.0 s from a running worker, with one RoCE rail per worker,** for a replacement Decode worker. The copy took 0.74 s, at 177 Gbps.
+
+Workers that had no running worker to copy from downloaded the model from Hugging Face instead, and the download alone took 50 to 131 s.
+
+At this model size, the copy is a small part of the load, so the two setups loaded the weights in about the same time. The difference grows with the size of the model, as the AWS results show.
+
+## Before you begin
+
+- A supported cluster. See [Supported clusters](#supported-clusters).
+- A Hugging Face model identifier in `model`. Local paths and object-store URIs are rejected.
+- For gated or private models, a Hugging Face token saved in [Secrets](/resources/vault) and passed as `hf_token_ref`.
+- If you use the Python clients, `centml` 0.7.2 or later, or `platform-api-python-client` 4.37.1 or later.
+
+## Enable weight transfer
+
+Add `"weight_transfer": {}` to the request when you create a deployment with `POST /deployments/dynamo` or update one with `PUT /deployments/dynamo?deployment_id=<deployment-id>`. For an aggregated deployment:
+
+```json
+{
+  "name": "dynamo-mx",
+  "cluster_id": 123,
+  "model": "Qwen/Qwen3-32B",
+  "model_revision": "<branch, tag, or commit>",
+  "serving_mode": "aggregated",
+  "worker_pools": {
+    "worker": {
+      "hardware_instance_id": 456,
+      "min_replicas": 1,
+      "max_replicas": 4,
+      "concurrency": 32
+    }
+  },
+  "weight_transfer": {},
+  "endpoint_bearer_token": "<endpoint-bearer-token>",
+  "enable_logging": true
+}
+```
+
+For a disaggregated deployment, add the same field to a request like the one in [Create a disaggregated deployment with the API](/apps/dynamo#4-create-a-disaggregated-deployment-with-the-api). On OCI, also set `communications.kv_transfer.policy` to `require_gpu_direct_rdma`. With a KV transfer policy that allows TCP, or without `communications`, UCX can carry the weight copy over TCP as well, which can make it much slower.
+
+- **Model commit.** NVIDIA CCluster resolves `model_revision` to a commit SHA and stores it. If you omit `model_revision`, it pins the current commit of the model's default branch. An update that omits `model_revision` keeps the stored commit; to move to a newer commit, send the branch or tag again.
+- **Runtime.** Leave `runtime_version` unset, so the deployment runs the platform's default runtime for the cluster: the EFA runtime on AWS, and the standard runtime on OCI. Weight transfer is qualified only on these defaults, not on other versions, including newer validated ones. The **Detail** tab can show **Update Available** for a deployment on the default runtime; updating to that version moves the deployment to a runtime that weight transfer is not qualified on.
+- **Updates.** An update replaces the deployment's settings, so include `"weight_transfer": {}` in every update that should keep weight transfer on. An update without it turns weight transfer off. Turning weight transfer on or off restarts the workers and moves the deployment to the platform's default runtime for the new setting, unless the request sets `runtime_version`.
+- **Console.** The console has no setting for weight transfer. When you edit or clone a deployment that uses it, the console keeps the setting. `GET /deployments/dynamo/{deployment_id}` returns `weight_transfer`.
+
+## Placement and reserved settings
+
+With weight transfer on:
+
+- Each worker requests its RDMA devices as described in [How workers get their RDMA devices](#how-workers-get-their-rdma-devices). A worker that cannot get them waits to be scheduled.
+- All workers of the deployment run where the fabric reaches: in one availability zone on AWS, and in one cluster network on OCI.
+- NVIDIA CCluster manages the ModelExpress, NIXL, and RDMA transport settings. The extra arguments `--revision` and `--load-format` are rejected, and so are environment variables whose names start with `MX_`, `MODEL_EXPRESS_`, `FI_`, or `NIXL_`, as well as `VLLM_PLUGINS`, `LD_LIBRARY_PATH`, and `LD_PRELOAD`. `FI_LOG_LEVEL`, `FI_LOG_PROV`, and `NIXL_LOG_LEVEL` remain available for diagnostics.
+- On OCI, workers start with `UCX_TLS=^tcp`, so that UCX cannot carry the copy over TCP. In a disaggregated deployment, this applies only when the KV transfer policy is `require_gpu_direct_rdma`. A `UCX_TLS` you set in the environment variables, directly or from a secret, replaces this default and can allow TCP again.
+
+## Check where a worker loaded its weights
+
+With **Enable logging** on, open the worker's output on the deployment's **Logs** tab after the worker starts:
+
+- **Copied from a running worker:** the output shows `Trying source worker` and `MxModelLoader.load_model() COMPLETE`, and no `Loading weights from disk`.
+- **Loaded the usual way:** the output shows `Loading weights from disk`. Lines such as `falling through` and `No RDMA source succeeded` before it say why no running worker was used.
+
+The **Usage** tab does not yet report how workers loaded their weights.
+
+## Current limitations
+
+- Weight transfer is in beta and available only through the API.
+- It is supported only on AWS and OCI clusters that are set up for it. See [Supported clusters](#supported-clusters).
+- It is supported only with the platform's default runtime for the cluster.
+- In a disaggregated deployment, only workers that replace a stopped worker copy from a running worker: the pools do not autoscale, and resizing a pool replaces every worker. Disaggregated serving is itself a Preview feature.
+- On clusters that give devices per GPU, a worker whose hardware configuration uses all eight GPUs of a node cannot be scheduled yet.
+- The weights are pinned to the stored commit, but the Frontend reads the tokenizer, chat template, and other model metadata files from the model's default branch. If those files change on the default branch, prompts can be rendered and tokenized with files that do not match the weights. Keep them stable on the default branch, or deploy without weight transfer, which pins these files to the same commit as the weights.
+- A speculative-decoding draft model, including an MTP draft, loads from its default branch unless `--speculative-config` sets its `revision`.
+
+## What's next
+
+<CardGroup cols={2}>
+  <Card
+    title="NVIDIA Dynamo"
+    icon="fa-solid fa-diagram-project"
+    href="/apps/dynamo"
+  >
+    Create, scale, and monitor NVIDIA Dynamo deployments.
+  </Card>
+  <Card
+    title="ModelExpress"
+    icon="fa-brands fa-github"
+    href="https://github.com/ai-dynamo/modelexpress"
+  >
+    The open-source component that transfers the weights.
+  </Card>
+</CardGroup>
