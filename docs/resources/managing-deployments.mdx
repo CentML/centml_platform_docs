@@ -87,6 +87,8 @@ Changing **Min Replicas** or **Max Replicas** (scaling up or down) updates the r
 
 On Dynamo, this applies to aggregated Workers. Disaggregated Prefill and Decode pools are fixed-size, so resizing a pool creates a new revision.
 
+An API update is applied in place only when it changes nothing else. A client that sends back a value it read, such as an older SDK that sends `cooldown_period` `1800` for a General Inference deployment that never set it, makes the request differ from the stored one, so the update creates a revision and restarts pods. The API returns `null` for an unset `cooldown_period`; send back the values exactly as the API returns them.
+
 A new revision is created when you change the deployment **spec** — for example image, command, environment variables, model caching, or a config file — on a revision-aware type.
 
 Rollback restores an earlier **spec** revision. It does not undo a replica-count change. To undo a scale-up or scale-down, set the replica fields back to the values you want.

@@ -114,7 +114,7 @@ Disaggregated serving is a Preview feature. Prefill and Decode use fixed replica
 
 Choose a hardware type and a replica count of at least `1` for each pool. **Use the same hardware profile for Prefill and Decode** is selected by default; clear it to choose a different hardware type for Decode. Both hardware types must be available in the selected cluster. Every replica consumes one complete hardware instance, so the deployment's GPU footprint is the sum of the two pools, as the **Configured worker capacity** summary shows.
 
-**Require GPU Direct RDMA** (Beta) sets the KV transfer policy between Prefill and Decode. Leave it off for automatic transport selection, which allows TCP. Turn it on to require GPU-to-GPU transfer over RDMA with no TCP fallback; this requires an EFA-enabled AWS cluster and a compatible runtime. See [Understand KV transfer transport](#understand-kv-transfer-transport) before you turn it on.
+**Require GPU Direct RDMA** (Beta) sets the KV transfer policy between Prefill and Decode. Leave it off for automatic transport selection, which allows TCP. Turn it on to require GPU-to-GPU transfer over RDMA with no TCP fallback; this requires an AWS cluster with EFA, a Nebius cluster with InfiniBand, or an OCI cluster with RoCE, and a compatible runtime. See [Understand KV transfer transport](#understand-kv-transfer-transport) before you turn it on.
 
 Prefill and Decode pools do not autoscale, and they cannot scale to zero.
 
@@ -174,7 +174,7 @@ To pin the model, set `model_revision` to a Hugging Face branch, tag, or commit.
 - Pinning requires `centml` 0.7.2 or later, or `platform-api-python-client` 4.37.1 or later.
 - `/dynamo-pinned-model` is a reserved mount path. Storage mounts cannot use it.
 
-On clusters that support GPU Direct RDMA, `"weight_transfer": {}` lets a starting worker copy the model weights GPU to GPU from a running worker of the same pool instead of downloading the checkpoint. It pins the model to a single commit through the ModelExpress loader instead of the local copy described above, and it needs the same EFA-enabled AWS clusters as `require_gpu_direct_rdma`. When you enable it, `--revision` and `--load-format` in extra arguments are rejected, and environment variable names starting with `MX_` or `MODEL_EXPRESS_`, and `VLLM_PLUGINS`, are reserved.
+On clusters that support GPU Direct RDMA, `"weight_transfer": {}` lets a starting worker copy the model weights GPU to GPU from a running worker of the same pool instead of downloading the checkpoint. It pins the model to a single commit through the ModelExpress loader instead of the local copy described above, and it needs the same AWS, Nebius, or OCI clusters as `require_gpu_direct_rdma`. When you enable it, `--revision` and `--load-format` in extra arguments are rejected, and environment variable names starting with `MX_` or `MODEL_EXPRESS_`, and `VLLM_PLUGINS`, are reserved.
 
 The `endpoint_bearer_token` in this request protects the deployed inference endpoint. It is separate from the credential used to authenticate the request to the NVIDIA CCluster API.
 
@@ -189,7 +189,7 @@ NVIDIA CCluster configures `NixlConnector` on both Prefill and Decode workers. N
 | Policy | Console setting | KV transfer path |
 | --- | --- | --- |
 | `allow_tcp` | **Require GPU Direct RDMA** off (default) | NIXL uses UCX, which selects lanes and transports from the resources visible to both pods. TCP is allowed, and no RDMA or EFA device is requested. |
-| `require_gpu_direct_rdma` | **Require GPU Direct RDMA** on (Beta) | NIXL uses libfabric over AWS EFA and transfers KV cache directly between GPU buffers. TCP fallback is disabled. |
+| `require_gpu_direct_rdma` | **Require GPU Direct RDMA** on (Beta) | NIXL transfers KV cache directly between GPU buffers over the cluster's RDMA fabric: libfabric over EFA on AWS, or UCX over InfiniBand on Nebius and RoCE on OCI. TCP fallback is disabled. |
 
 #### Automatic transport selection
 
@@ -205,12 +205,21 @@ With logging enabled, inspect the Prefill and Decode logs for UCX backend and la
 
 #### Require GPU Direct RDMA
 
-`require_gpu_direct_rdma` is available only on EFA-enabled AWS EKS clusters that expose EFA devices to pods through Kubernetes dynamic resource allocation (DRA). Requests for clusters on other cloud providers are rejected, and on an AWS cluster without DRA-managed EFA devices the workers cannot be scheduled. With this policy:
+`require_gpu_direct_rdma` is available on these clusters, which expose their RDMA devices to pods through Kubernetes dynamic resource allocation (DRA):
 
-- Each Prefill and Decode worker requests one EFA device. A worker that cannot get one waits to be scheduled instead of falling back to TCP.
-- All workers of the deployment run in the same availability zone, because EFA traffic cannot cross zones.
-- The workers need an EFA-capable runtime. Leave **Dynamo Runtime Version** empty to use the platform's EFA runtime, or choose a version that supports EFA.
+| Cloud provider | RDMA fabric | NIXL backend | Workers stay within |
+| --- | --- | --- | --- |
+| AWS EKS | EFA | libfabric | One availability zone |
+| Nebius | InfiniBand | UCX | One Nebius GPU cluster |
+| OCI | RoCE | UCX | One OCI cluster network |
+
+Requests for clusters on other cloud providers are rejected, and on a cluster without DRA-managed RDMA devices the workers cannot be scheduled. With this policy:
+
+- Each Prefill and Decode worker claims RDMA devices from the fabric. On some instance types, a worker claims the devices attached to each of its GPUs. A worker that cannot get its devices waits to be scheduled instead of falling back to TCP.
+- All workers of the deployment run where the fabric reaches, as the table shows.
+- The workers need a runtime that supports the fabric. Leave **Dynamo Runtime Version** empty to use the platform default for the cluster: the EFA runtime on AWS, or the standard runtime on Nebius and OCI.
 - NVIDIA CCluster manages the libfabric and NIXL settings, so environment variables whose names start with `FI_` or `NIXL_`, as well as `LD_LIBRARY_PATH` and `LD_PRELOAD`, are rejected. `FI_LOG_LEVEL`, `FI_LOG_PROV`, and `NIXL_LOG_LEVEL` remain available for diagnostics.
+- On Nebius and OCI, workers start with `UCX_TLS=^tcp` so that UCX cannot carry KV transfers over TCP. If you set `UCX_TLS` in **Environment Variables**, your value replaces this default, and it can allow TCP again.
 
 The KV transfer charts on the **Usage** tab show transfer activity for both policies, but they do not verify which transport carried it.
 
@@ -274,13 +283,13 @@ If you selected `gRPC`, connect to `<endpoint_url>:443` with TLS and use Dynamo'
 The beta integration currently supports:
 
 - Aggregated serving with fixed-size Workers, Worker autoscaling between the configured minimum and maximum replica counts, and scale to zero.
-- Disaggregated serving (Preview) with independent, fixed-size Prefill and Decode pools, created from the console or the API, and NIXL KV transfer that either allows TCP or, on EFA-enabled AWS EKS clusters, requires GPU Direct RDMA (Beta).
+- Disaggregated serving (Preview) with independent, fixed-size Prefill and Decode pools, created from the console or the API, and NIXL KV transfer that either allows TCP or, on AWS (EFA), Nebius (InfiniBand), and OCI (RoCE) clusters, requires GPU Direct RDMA (Beta).
 - HTTP OpenAI-compatible and KServe gRPC endpoints.
 - Bearer token or mTLS endpoint protection.
 - Revision-aware status, logs, rollback, editing, and cloning for both topologies.
 - A selectable Dynamo runtime version.
 
-The Frontend runs as three pods on separate nodes where possible, but it does not autoscale. The current integration does not expose independent Prefill or Decode autoscaling, scale to zero for disaggregated pools, coordinated or guaranteed same-node placement, an NVLink or CUDA IPC KV path, an accelerated KV path outside EFA-enabled AWS EKS clusters, custom Dynamo runtime images, or config-file mounts. For Dynamo architecture and features outside the NVIDIA CCluster integration, see the [NVIDIA Dynamo documentation](https://docs.nvidia.com/dynamo/latest/).
+The Frontend runs as three pods on separate nodes where possible, but it does not autoscale. The current integration does not expose independent Prefill or Decode autoscaling, scale to zero for disaggregated pools, coordinated or guaranteed same-node placement, an NVLink or CUDA IPC KV path, an accelerated KV path outside AWS (EFA), Nebius (InfiniBand), and OCI (RoCE) clusters, custom Dynamo runtime images, or config-file mounts. For Dynamo architecture and features outside the NVIDIA CCluster integration, see the [NVIDIA Dynamo documentation](https://docs.nvidia.com/dynamo/latest/).
 
 ## What's next
 
