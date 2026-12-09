@@ -86,6 +86,8 @@ Rules for mounts:
 - Mounts apply to the compute instance, to every pod of a job, to the inference application container, or to the Dynamo Frontend and every worker.
 - When you edit a deployment and remove a mount, only the new revision changes. The volume and its data are kept.
 
+If a mounted volume cannot be provisioned, the deployment's status changes to **Error**, and the pod details on its **Detail** tab name the failed volume claim and the provisioning error. Check the volume's status on the **Storage** page.
+
 ### Keep your Compute home directory
 
 A Compute instance's SSH home folder is `/root`. Files in it survive restarts and updates, but pausing the instance deletes files on the default disk. To keep them across a pause, mount a **writable** volume at `/home` (or at `/root`). A volume mounted at `/home` gets its own sub-directory per deployment, and the files from the image are copied in the first time. A volume mounted directly at `/root` is used as it is. Changing volumes does not copy existing files.

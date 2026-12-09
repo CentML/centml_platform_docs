@@ -82,12 +82,12 @@ Neither value can exceed the deployment's max replica count. On Dynamo, the cons
 ### Scaling replicas does not create a revision
 
 <Note>
-Changing **Min Replicas** or **Max Replicas** (scaling up or down) updates the running deployment in place and **does not create a new revision**.
+Changing **Min Replicas** or **Max Replicas** (scaling up or down) updates the running deployment in place and **does not create a new revision**. On General Inference, turning **Session affinity** on or off is also applied in place, without a new revision or a pod restart.
 </Note>
 
 On Dynamo, this applies to aggregated Workers. Disaggregated Prefill and Decode pools are fixed-size, so resizing a pool creates a new revision.
 
-A new revision is created when you change the deployment **spec** — for example image, command, environment variables, session affinity, model caching, or a config file — on a revision-aware type.
+A new revision is created when you change the deployment **spec** — for example image, command, environment variables, model caching, or a config file — on a revision-aware type.
 
 Rollback restores an earlier **spec** revision. It does not undo a replica-count change. To undo a scale-up or scale-down, set the replica fields back to the values you want.
 
