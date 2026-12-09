@@ -86,7 +86,7 @@ Rules for mounts:
 - Mounts apply to the compute instance, to every pod of a job, to the inference application container, or to the Dynamo Frontend and every worker.
 - When you edit a deployment and remove a mount, only the new revision changes. The volume and its data are kept.
 
-If a mounted volume cannot be provisioned, the deployment's status changes to **Error**, and the pod details on its **Detail** tab name the failed volume claim and the provisioning error. Check the volume's status on the **Storage** page.
+If a mounted volume cannot be provisioned, the revision's status on the deployment's **Detail** tab changes to **Error**, and the error message names the volume claim and the provisioning failure, for example `Volume "vol-123" prevents pod scheduling: ...`. The number in a `vol-<ID>` claim name is the volume's ID, which the volume details on the **Storage** page show. A Compute home volume's claim is named after the deployment instead.
 
 ### Keep your Compute home directory
 

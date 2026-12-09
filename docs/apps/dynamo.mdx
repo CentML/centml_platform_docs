@@ -50,7 +50,7 @@ For Bearer token and mTLS setup, see [Securing Endpoints](/resources/private). D
 
 The **Advanced** step includes optional runtime and observability settings:
 
-- **Dynamo Runtime Version** — the NVIDIA Dynamo vLLM runtime version the deployment runs. The list shows versions that NVIDIA CCluster has validated, and you can also type another published version tag. Leave it empty on a new deployment to use the platform default, which accounts for the target cluster and the KV transfer policy. When you edit an existing deployment and leave it empty, the deployment keeps its current version, unless you also change the KV transfer policy, in which case it takes the platform default. Changing the version of an existing deployment restarts every component. When the deployment does not run the newest validated version, the **Detail** tab shows **Update Available**.
+- **Dynamo Runtime Version** — the NVIDIA Dynamo vLLM runtime version the deployment runs. The list shows versions that NVIDIA CCluster has validated, and you can also type another published version tag. Leave it empty on a new deployment to use the platform default, which accounts for the target cluster and the KV transfer policy. When you edit an existing deployment and leave it empty, the deployment keeps its current version, unless you also change the KV transfer policy, in which case it takes the platform default. Changing the version of an existing deployment restarts every component. When the deployment does not run the newest validated version, the **Detail** tab shows **Update Available**. The platform default is not always the newest validated version, so a deployment on the default can show it too. On an AWS deployment that uses GPU Direct RDMA, update only to an EFA tag; see [Require GPU Direct RDMA](#require-gpu-direct-rdma).
 - **Enable logging** — enabled by default. Container output is collected and displayed in the deployment's **Logs** tab.
 - **Enable Model Caching** — stores model files in a node-local persistent cache. Restarts and replicas scheduled on the same node can reuse the files instead of downloading them again.
 - **Priority class** — an optional Kubernetes PriorityClass name for the deployment's pods. Leave it empty unless your cluster defines a PriorityClass you want these pods to use.
@@ -205,7 +205,7 @@ With logging enabled, inspect the Prefill and Decode logs for UCX backend and la
 
 #### Require GPU Direct RDMA
 
-`require_gpu_direct_rdma` is available on these clusters, which expose their RDMA devices to pods through Kubernetes dynamic resource allocation (DRA):
+`require_gpu_direct_rdma` is supported on these cloud providers, on clusters that expose their RDMA devices to pods through Kubernetes dynamic resource allocation (DRA). Whether a particular cluster is set up for it varies; ask your NVIDIA representative before you rely on it.
 
 | Cloud provider | RDMA fabric | NIXL backend | Workers stay within |
 | --- | --- | --- | --- |
@@ -213,13 +213,13 @@ With logging enabled, inspect the Prefill and Decode logs for UCX backend and la
 | Nebius | InfiniBand | UCX | One Nebius GPU cluster |
 | OCI | RoCE | UCX | One OCI cluster network |
 
-Requests for clusters on other cloud providers are rejected, and on a cluster without DRA-managed RDMA devices the workers cannot be scheduled. With this policy:
+Requests for clusters on other cloud providers, or on a cluster whose cloud provider is not configured, are rejected. On a cluster without DRA-managed RDMA devices, the workers cannot be scheduled and stay pending. With this policy:
 
 - Each Prefill and Decode worker claims RDMA devices from the fabric. On some instance types, a worker claims the devices attached to each of its GPUs. A worker that cannot get its devices waits to be scheduled instead of falling back to TCP.
 - All workers of the deployment run where the fabric reaches, as the table shows.
-- The workers need a runtime that supports the fabric. Leave **Dynamo Runtime Version** empty to use the platform default for the cluster: the EFA runtime on AWS, or the standard runtime on Nebius and OCI.
-- NVIDIA CCluster manages the libfabric and NIXL settings, so environment variables whose names start with `FI_` or `NIXL_`, as well as `LD_LIBRARY_PATH` and `LD_PRELOAD`, are rejected. `FI_LOG_LEVEL`, `FI_LOG_PROV`, and `NIXL_LOG_LEVEL` remain available for diagnostics.
-- On Nebius and OCI, workers start with `UCX_TLS=^tcp` so that UCX cannot carry KV transfers over TCP. If you set `UCX_TLS` in **Environment Variables**, your value replaces this default, and it can allow TCP again.
+- The workers need a runtime that supports the fabric. Leave **Dynamo Runtime Version** empty to use the platform default for the cluster: the EFA runtime on AWS, or the standard runtime on Nebius and OCI. On AWS, a version you choose must be an EFA tag such as `1.6.2-efa`; the validated versions in the list are standard tags, and the API does not check this for you.
+- NVIDIA CCluster manages the RDMA transport settings for this policy and for `weight_transfer`, on every cloud provider, so environment variables whose names start with `FI_` or `NIXL_`, as well as `LD_LIBRARY_PATH` and `LD_PRELOAD`, are rejected. `FI_LOG_LEVEL`, `FI_LOG_PROV`, and `NIXL_LOG_LEVEL` remain available for diagnostics.
+- On Nebius and OCI, workers that use RDMA start with `UCX_TLS=^tcp` so that UCX cannot carry their transfers over TCP. A `UCX_TLS` you set in **Environment Variables**, directly or from a secret, replaces this default and can allow TCP again.
 
 The KV transfer charts on the **Usage** tab show transfer activity for both policies, but they do not verify which transport carried it.
 
@@ -246,7 +246,7 @@ Open the deployment to access:
 </Frame>
 
 <Note>
-On an aggregated deployment, changing **Min Replicas** or **Max Replicas** scales the running deployment in place and **does not create a new revision**. Editing the spec (model, protocol, extra arguments, and similar), changing the hardware, or resizing a disaggregated Prefill or Decode pool creates a new revision. See [Managing Deployments](/resources/managing-deployments) for Terminal, pause/resume, clone, and the shared revision model.
+On an aggregated deployment, changing **Min Replicas** or **Max Replicas** scales the running deployment in place and **does not create a new revision**, except for the first edit after a platform release; see [Managing Deployments](/resources/managing-deployments#changes-applied-without-a-new-revision). Editing the spec (model, protocol, extra arguments, and similar), changing the hardware, or resizing a disaggregated Prefill or Decode pool creates a new revision. See [Managing Deployments](/resources/managing-deployments) for Terminal, pause/resume, clone, and the shared revision model.
 </Note>
 
 Editing a Dynamo deployment creates a new revision and starts an operator-managed rolling update. When you edit an Active aggregated deployment, you can also set **Max Unavailable** and **Max Surge** for the worker rollout. Changing **Dynamo Runtime Version** restarts every component, including the Frontend. You can inspect historical revision status and logs, clone a deployment, or roll back to an earlier revision. Pausing or resuming the whole deployment is supported; pausing only an in-progress Dynamo rollout is not. Pausing scales every component, including the Frontend, to zero replicas while keeping the deployment and its endpoint, and an authenticated HTTP request to a paused endpoint returns `503` with the error code `deployment_paused`, and an authenticated gRPC call fails with status `UNAVAILABLE` (14) and the message "This deployment is paused." Resuming starts the components again.

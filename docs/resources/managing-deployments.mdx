@@ -79,15 +79,18 @@ When you edit a revision-aware deployment that is already Active, you can set ro
 
 Neither value can exceed the deployment's max replica count. On Dynamo, the console shows these settings when you edit an Active aggregated deployment, and the Dynamo operator applies them to the worker rollout; see [NVIDIA Dynamo](/apps/dynamo) for Dynamo-specific behavior.
 
-### Scaling replicas does not create a revision
+### Changes applied without a new revision
 
 <Note>
 Changing **Min Replicas** or **Max Replicas** (scaling up or down) updates the running deployment in place and **does not create a new revision**. On General Inference, turning **Session affinity** on or off is also applied in place, without a new revision or a pod restart.
 </Note>
 
-On Dynamo, this applies to aggregated Workers. Disaggregated Prefill and Decode pools are fixed-size, so resizing a pool creates a new revision.
+On Dynamo, replica changes apply in place only to aggregated Workers. Disaggregated Prefill and Decode pools are fixed-size, so resizing a pool creates a new revision.
 
-An API update is applied in place only when it changes nothing else. A client that sends back a value it read, such as an older SDK that sends `cooldown_period` `1800` for a General Inference deployment that never set it, makes the request differ from the stored one, so the update creates a revision and restarts pods. The API returns `null` for an unset `cooldown_period`; send back the values exactly as the API returns them.
+An update is applied in place only when it changes nothing but the replica counts and, on General Inference, session affinity. Any other difference from the stored request creates a new revision, which can restart pods:
+
+- **Platform releases.** Each deployment revision records the platform chart version it was created with. The console does not send that version, so an edit takes the current platform chart. The first edit after a platform release therefore creates a new revision, even if it only changes replicas or session affinity. To stay in place through the API, send back `chart_revision` as the API returns it. The API accepts only that value or the current platform default, and rejects any other with HTTP `422`.
+- **Echoed defaults.** The API returns `cooldown_period: null` for a General Inference deployment that never set it. A client that sends back `cooldown_period: 1800` instead, as earlier SDK versions do, creates a new revision. Send back the values exactly as the API returns them.
 
 A new revision is created when you change the deployment **spec** — for example image, command, environment variables, model caching, or a config file — on a revision-aware type.
 
@@ -107,7 +110,7 @@ On Dynamo, pick a Frontend, Worker, Prefill, or Decode pod; replica counts are r
 | Terminal | While **Active** | While **Active** | While **Active** | While pods are running |
 | Pause / resume | Yes | Whole deployment only | Yes | Yes |
 | Clone | Yes | Yes | Yes | Yes |
-| Edit | New revision | New revision | New revision | Not editable |
+| Edit | New revision, except [replica and session affinity changes](#changes-applied-without-a-new-revision) | New revision, except aggregated replica changes | New revision | Not editable |
 | Revision table / rollback | Yes | Yes | Yes | No |
 | Change rollout (`max_surge` / `max_unavailable`) | Yes | Aggregated deployments | No | No |
 | Scale replicas without a new revision | Yes | Aggregated Workers | Not a multi-replica serving deployment | Not applicable |
