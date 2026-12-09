@@ -32,7 +32,7 @@ The create wizard has three steps: **Endpoint**, **Advanced**, and **Hardware**.
 
 - **Enable logging** — collect container stdout/stderr and show it on the deployment **Logs** tab. If this is off, that revision has no logs in the console.
 - **Enable Model Caching** — store model files in a node-local persistent cache. Restarts and replicas scheduled on the same node can reuse the files instead of downloading them again.
-- **Session affinity** — best-effort sticky routing using the `X-Session-Id` request header. Requests with the same header value land on the same pod, which helps KV-cache reuse for agentic workloads. Requests without the header are routed at random. Affinity is **not** durable: scaling, rollouts, restarts, or readiness-probe transitions can remap sessions to different pods. Do not use it for irreplaceable in-pod state.
+- **Session affinity** — best-effort sticky routing using the `X-Session-Id` request header. Requests with the same header value land on the same pod, which helps KV-cache reuse for agentic workloads. Requests without the header are routed at random. Affinity is **not** durable: scaling, rollouts, restarts, or readiness-probe transitions can remap sessions to different pods. Do not use it for irreplaceable in-pod state. Turning it on or off for an existing deployment changes routing in place, without a new revision or a pod restart, as long as the same edit changes nothing except affinity and replica counts.
 - **Health check path** — the endpoint used to verify readiness (e.g., `/health`, `/`). For gRPC deployments, CCluster uses TCP socket checks automatically, so this field is ignored.
 - **Add command** — entrypoint command and arguments. If left empty, the image's default entrypoint is used.
 - **Metrics port** / **Metrics path** — optional Prometheus scrape endpoint. Set **both** together, or leave both empty to use the defaults (the container port and `/metrics`).
@@ -119,7 +119,7 @@ CCluster scales replicas from in-flight request concurrency (**Max Concurrency**
 | **Cooldown Period (s)** | Scale-down stabilization time, from `0` to `3600`. |
 
 <Note>
-Changing min or max replica counts on a running deployment scales in place and **does not create a new revision**. Spec changes such as image, command, or affinity do. See [Managing Deployments](/resources/managing-deployments).
+Changing min or max replica counts on a running deployment scales in place and **does not create a new revision**. Turning **Session affinity** on or off is also applied in place. Spec changes such as image or command create a new revision, and so does the first edit after a platform release. See [Managing Deployments](/resources/managing-deployments).
 </Note>
 
 Then click **Deploy**.
@@ -142,7 +142,7 @@ Click on the deployment to view the details page, logs and monitoring informatio
     <img src="./images/inf-4.png" alt="Deployment details panel after launching a general inference endpoint" />
 </Frame>
 
-From the detail page you can stream **Logs**, open the in-browser **Terminal** while the deployment is Active, pause or resume, clone, edit (which creates a new revision), or roll back. See [Managing Deployments](/resources/managing-deployments).
+From the detail page you can stream **Logs**, open the in-browser **Terminal** while the deployment is Active, pause or resume, clone, edit (most changes create a new revision), or roll back. See [Managing Deployments](/resources/managing-deployments).
 
 Once the deployment status is ready, the container port is going to be exposed under the endpoint url shown in the details page.
 
