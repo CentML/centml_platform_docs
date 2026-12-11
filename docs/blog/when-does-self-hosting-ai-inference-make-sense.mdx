@@ -31,6 +31,8 @@ Hosting an open-weight model also reduces your dependence on continued access to
 
 Those benefits come with operating responsibilities. Low or sharply varying traffic can leave paid GPU capacity idle. Your team also needs to handle monitoring, failures, upgrades, and capacity planning, while accounting for GPU availability and commitment terms.
 
+A platform such as [NVIDIA CCluster](https://github.com/NVIDIA/CCluster) packages [deployment, scaling, and monitoring](/blog/why-ccluster-exists), reducing the integration work your team needs to take on. You still need to budget for capacity and operating the service.
+
 Compare the deployment options that meet your requirements. A managed dedicated endpoint may give you the isolation or configuration control you need without taking on the whole serving stack. Check its data handling and operating guarantees against the same requirements.
 
 ## How would you go about self-hosting?
@@ -47,19 +49,17 @@ Run the model you use today against the benchmark. Record how often it returns t
 
 ### Step 2: How much intelligence does the job need?
 
-The model you use to investigate an escalation may be more capable than you need to extract fields from a ticket. The [Artificial Analysis Intelligence Index](https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index) combines evaluations across knowledge work, coding, science, and general knowledge. Use the index and the [evaluations closest to your workload](https://artificialanalysis.ai/methodology/intelligence-benchmarking) to shortlist models. Your own benchmark makes the final call.
+The model you use to investigate an escalation may be more capable than what you need. The [Artificial Analysis Intelligence Index](https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index) combines evaluations across knowledge work, coding, science, and general knowledge. Use the index and the [evaluations closest to your workload](https://artificialanalysis.ai/methodology/intelligence-benchmarking) to shortlist models. Your own benchmark makes the final call.
 
-Let’s take [Qwen4 35B A3B](https://artificialanalysis.ai/models/qwen4-35b-a3b) as an example. Its [weights are available on Hugging Face](https://huggingface.co/Qwen/Qwen4-35B-A3B) under Apache 2.0, which permits commercial use. At the Xhigh reasoning setting, it scores 25 on the [Intelligence Index](https://artificialanalysis.ai/methodology/intelligence-benchmarking#artificial-analysis-intelligence-index), against a median of 14 for open-weight models of similar size.
+Let’s take [Qwen4 35B A3B](https://artificialanalysis.ai/models/qwen4-35b-a3b) as an example. Its [weights are available on Hugging Face](https://huggingface.co/Qwen/Qwen4-35B-A3B) under Apache 2.0, which permits commercial use. At the Xhigh reasoning setting, it ranks well among similarly sized open-weight models on the [Intelligence Index](https://artificialanalysis.ai/methodology/intelligence-benchmarking#artificial-analysis-intelligence-index).
 
-Look at the individual evaluations too. AutomationBench-AA measures task completion across simulated SaaS applications. That can help assess broader support-agent workflows, but it does not establish how accurately the model extracts fields from your tickets.
-
-For the Alibaba API, [Artificial Analysis lists](https://artificialanalysis.ai/models/qwen4-35b-a3b) $0.06 per million input tokens and $0.36 per million output tokens, with a 95% discount on cached input.
+Beyond the general index, review the individual benchmarks. For example, AutomationBench-AA measures task completion across simulated SaaS applications. That can help assess broader support-agent workflows, but it does not establish how accurately the model extracts fields from your tickets.
 
 Test the reasoning settings you would actually use for extraction. The Xhigh benchmark score does not establish that your workload needs that setting. Measure quality, latency, and total billed tokens, including reasoning tokens where the provider charges for them. Use those results to calculate cost per successful ticket.
 
 ### Step 3: Try the candidate through an API first
 
-A hosted API lets you test a candidate before you provision GPUs. A marketplace such as [OpenRouter](https://openrouter.ai/qwen/qwen4-35b-a3b) offers Qwen4 35B A3B through multiple providers and shows their pricing and observed performance. Record the provider and model settings you tested. Run the same ticket benchmark, compare the results with your current model, and check latency and availability against your requirements. If it clears your thresholds and policy permits, send it a small share of eligible requests and measure it under real traffic.
+A hosted API lets you test a candidate before you provision GPUs. You can try the model through Alibaba’s API or a marketplace such as [OpenRouter](https://openrouter.ai/qwen/qwen4-35b-a3b), which offers multiple providers. If data residency matters, check where the selected endpoint processes requests and what it retains before sending customer data. Record the provider and model settings you tested. Run the same ticket benchmark, compare the results with your current model, and check latency and availability against your requirements. If it clears your thresholds and policy permits, send it a small share of eligible requests and measure it under real traffic.
 
 If real ticket data can’t leave the approved environment, use synthetic tickets for the API trial where policy allows it. Recreate the kinds of cases that can trip up the model, such as long reply chains and missing or conflicting account IDs. Run final acceptance tests on representative records inside the approved environment before moving production traffic. If an external API trial is off-limits even with synthetic data, evaluate the model in the approved environment from the start.
 
@@ -69,17 +69,19 @@ Start with the peak rate of incoming tickets and how quickly you need to finish 
 
 Public results from [InferenceX](https://github.com/SemiAnalysisAI/InferenceX) can give you a starting estimate when the model, GPU, serving configuration, and request mix are close to yours. Confirm the estimate with your own tickets. For this job, the time to return all the required fields is what you need to measure.
 
-Consider an illustrative workload of 10,000 tickets in an hour, averaging about 2.8 per second. Assume each ticket uses 1,500 uncached input tokens and 150 total billed output tokens, including any billed reasoning. These are example inputs, not measured results for this model.
+For the Alibaba API, [Artificial Analysis lists](https://artificialanalysis.ai/models/qwen4-35b-a3b) $0.06 per million input tokens and $0.36 per million output tokens, with a 95% discount on cached input.
+
+Consider an illustrative workload of 10,000 tickets in an hour, averaging about 2.8 per second. Assume each ticket uses 1,500 uncached input tokens and 150 total billed output tokens, including any billed reasoning.
 
 That gives 15 million input and 1.5 million output tokens. Using Alibaba Cloud Int.’s rates listed on [OpenRouter for Qwen4 35B A3B](https://openrouter.ai/qwen/qwen4-35b-a3b), that’s $0.90 for input and $0.54 for output, or $1.44 for that hour, before any retries or tool charges.
 
-To complete the comparison, suppose a self-hosted deployment costs $4 per hour, including allocated infrastructure and operating effort, and can process up to 50,000 of these tickets per hour within the same quality and latency targets.
+Suppose a self-hosted deployment costs $4 per hour, including allocated infrastructure and operating effort, and can process up to 50,000 of these tickets per hour within the same quality and latency targets.
 
 At 10,000 tickets per hour, the API costs $1.44 against $4 for the self-hosted deployment. At 40,000, the API costs $5.76 while the assumed deployment still costs $4. The simplified crossover is about 27,800 tickets per hour, within its assumed capacity.
 
 That crossover only holds while the deployment meets the service targets at the assumed cost. Extra replicas, retries, idle periods, or a different token mix change the result. Compare the whole period you pay for, including quiet hours.
 
-Replace the illustrative assumptions with measurements on the hardware you can obtain. If your options include H200 and B300, replay the same arrival pattern on each. They are comparison candidates, not minimum requirements for this model.
+Replace the illustrative assumptions with measurements on the hardware you can obtain. If your options include H200 or B300, replay the same arrival pattern on each. They are comparison candidates, not minimum requirements for this model.
 
 Check model-weight memory, runtime memory, context length, and precision when choosing a configuration. Then measure sustained tickets per second at your latency target, estimate the replica count, and apply your quoted GPU-hour rates. Check the busiest part of the replay as well as the hourly average.
 
@@ -87,7 +89,7 @@ Compare the same model over the same representative traffic window. For the API,
 
 ### Step 5: Pilot one workload
 
-If the comparison makes a case for self-hosting, choose a serving stack and pilot one workload. You can assemble an inference engine with scheduling, scaling, monitoring, and endpoint security, or use a platform such as [NVIDIA CCluster](https://github.com/NVIDIA/CCluster) that brings those pieces together. Your serving engine runs the model and CCluster handles the deployment around it. See [CCluster: Making AI Infrastructure Easier to Operate](/blog/why-ccluster-exists) for the architecture or the [CCluster quickstart](/home/quickstart) to deploy a protected endpoint.
+If the comparison makes a case for self-hosting, choose a serving stack and pilot one workload. For a CCluster pilot, follow the [quickstart](/home/quickstart) to deploy a protected endpoint with the model and configuration you evaluated.
 
 Rerun the benchmark on the deployed endpoint under representative load. If the results hold, shift traffic gradually and keep a fallback that meets the same data requirements.
 
