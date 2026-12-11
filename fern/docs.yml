@@ -143,3 +143,7 @@ navigation:
         path: ../docs/blog/why-ccluster-exists.mdx
         slug: why-ccluster-exists
         icon: fa-solid fa-newspaper
+      - page: "When does self-hosting AI inference make sense?"
+        path: ../docs/blog/when-does-self-hosting-ai-inference-make-sense.mdx
+        slug: when-does-self-hosting-ai-inference-make-sense
+        icon: fa-solid fa-newspaper
