@@ -45,11 +45,11 @@ For the support agent example, record how often it runs, which model and reasoni
 
 Build a benchmark for the ticket-extraction step. Use a test set with straightforward tickets, long reply chains, and records with missing or conflicting information. Define the expected fields and when a ticket should go to a person.
 
-Run the model you use today against the benchmark. Record how often it returns the required fields correctly, how often it sends a ticket to review, and how long requests take, including at the 95th percentile. Divide total cost by the number of successful tasks to get cost per successful task. Those results, together with your service-level agreements (SLAs), set the minimum a candidate has to meet.
+Run the model you use today against the benchmark. Record how often it returns the required fields correctly, how often it sends a ticket to review, and how long requests take, including at the 95th percentile. Divide total cost by the number of successful tickets to get cost per successful ticket. Those results, together with your service-level agreements (SLAs), set the minimum a candidate has to meet.
 
 ### Step 2: How much intelligence does the job need?
 
-The model you use to investigate an escalation may be more capable than what you need. The [Artificial Analysis Intelligence Index](https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index) combines evaluations across knowledge work, coding, science, and general knowledge. Use the index and the [evaluations closest to your workload](https://artificialanalysis.ai/methodology/intelligence-benchmarking) to shortlist models. Your own benchmark makes the final call.
+The frontier model your support agent uses today may be more capable than ticket extraction requires. The [Artificial Analysis Intelligence Index](https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index) combines evaluations across knowledge work, coding, science, and general knowledge. Use the index and the [evaluations closest to your workload](https://artificialanalysis.ai/methodology/intelligence-benchmarking) to shortlist models. Your own benchmark makes the final call.
 
 Let’s take [Qwen4 35B A3B](https://artificialanalysis.ai/models/qwen4-35b-a3b) as an example. Its [weights are available on Hugging Face](https://huggingface.co/Qwen/Qwen4-35B-A3B) under Apache 2.0, which permits commercial use. At the Xhigh reasoning setting, it ranks well among similarly sized open-weight models on the [Intelligence Index](https://artificialanalysis.ai/methodology/intelligence-benchmarking#artificial-analysis-intelligence-index).
 
@@ -69,23 +69,23 @@ Start with the peak rate of incoming tickets and how quickly you need to finish 
 
 Public results from [InferenceX](https://github.com/SemiAnalysisAI/InferenceX) can give you a starting estimate when the model, GPU, serving configuration, and request mix are close to yours. Confirm the estimate with your own tickets. For this job, the time to return all the required fields is what you need to measure.
 
-For the Alibaba API, [Artificial Analysis lists](https://artificialanalysis.ai/models/qwen4-35b-a3b) $0.06 per million input tokens and $0.36 per million output tokens, with a 95% discount on cached input.
-
-Consider an illustrative workload of 10,000 tickets in an hour, averaging about 2.8 per second. Assume each ticket uses 1,500 uncached input tokens and 150 total billed output tokens, including any billed reasoning.
-
-That gives 15 million input and 1.5 million output tokens. Using Alibaba Cloud Int.’s rates listed on [OpenRouter for Qwen4 35B A3B](https://openrouter.ai/qwen/qwen4-35b-a3b), that’s $0.90 for input and $0.54 for output, or $1.44 for that hour, before any retries or tool charges.
-
-Suppose a self-hosted deployment costs $4 per hour, including allocated infrastructure and operating effort, and can process up to 50,000 of these tickets per hour within the same quality and latency targets.
-
-At 10,000 tickets per hour, the API costs $1.44 against $4 for the self-hosted deployment. At 40,000, the API costs $5.76 while the assumed deployment still costs $4. The simplified crossover is about 27,800 tickets per hour, within its assumed capacity.
-
-That crossover only holds while the deployment meets the service targets at the assumed cost. Extra replicas, retries, idle periods, or a different token mix change the result. Compare the whole period you pay for, including quiet hours.
-
-Replace the illustrative assumptions with measurements on the hardware you can obtain. If your options include H200 or B300, replay the same arrival pattern on each. They are comparison candidates, not minimum requirements for this model.
+Measure performance on the hardware you can obtain. If your options include H200 or B300, replay the same arrival pattern on each. They are comparison candidates, not minimum requirements for this model.
 
 Check model-weight memory, runtime memory, context length, and precision when choosing a configuration. Then measure sustained tickets per second at your latency target, estimate the replica count, and apply your quoted GPU-hour rates. Check the busiest part of the replay as well as the hourly average.
 
 Compare the same model over the same representative traffic window. For the API, apply the provider’s rates to your actual cached input, uncached input, and output volumes. For self-hosting, estimate the GPU-hours you’ll pay for during both busy and quiet periods, then add the infrastructure costs and the time your team needs to operate the endpoint. Compare cost per successful ticket at the same quality and latency targets.
+
+For the Alibaba API, [Artificial Analysis lists](https://artificialanalysis.ai/models/qwen4-35b-a3b) $0.06 per million input tokens and $0.36 per million output tokens, with a 95% discount on cached input.
+
+Consider an illustrative workload of 10,000 tickets in an hour, averaging about 2.8 per second. Assume each ticket uses 1,500 uncached input tokens and 1,000 total billed output tokens, including any billed reasoning.
+
+That gives 15 million input and 10 million output tokens. Using Alibaba Cloud Int.’s rates listed on [OpenRouter for Qwen4 35B A3B](https://openrouter.ai/qwen/qwen4-35b-a3b), that’s $0.90 for input and $3.60 for output, or $4.50 for that hour, before any retries or tool charges.
+
+Suppose a self-hosted deployment costs $4 per hour, including allocated infrastructure and operating effort.
+
+The simplified cost crossover is about 8,900 tickets per hour. At 10,000 tickets per hour, the API costs $4.50 against the assumed $4 for self-hosting, provided that deployment can sustain the workload at the same quality and latency targets.
+
+The output-token count is an illustrative assumption, not a measurement or a requirement to use Xhigh reasoning. The crossover only matters if measurements show that the $4-per-hour deployment can sustain about 8,900 tickets per hour at the same quality and latency targets. Extra replicas, retries, idle periods, or a different token mix change the result. Compare the whole period you pay for, including quiet hours.
 
 ### Step 5: Pilot one workload
 
