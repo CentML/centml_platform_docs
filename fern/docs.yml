@@ -102,6 +102,10 @@ navigation:
         path: ../docs/resources/usage.mdx
         slug: usage
         icon: fa-solid fa-chart-line
+      - page: Insights
+        path: ../docs/resources/insights.mdx
+        slug: insights
+        icon: fa-solid fa-lightbulb
       - page: gRPC Inference Endpoints
         path: ../docs/resources/grpc.mdx
         slug: grpc
